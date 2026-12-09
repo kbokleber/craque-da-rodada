@@ -23,7 +23,9 @@ async function Conteudo() {
     .select("numero, status, fecha_em")
     .order("numero")
     .returns<Rodada[]>();
-  const temRodadas = (rodadas?.length ?? 0) > 0;
+  const emTeste = !!modo?.modo_teste;
+  const { count: escalacoes } = await supabase.from("escalacoes").select("id", { count: "exact", head: true });
+  const campeonatoComecou = (escalacoes ?? 0) > 0 || (rodadas ?? []).some((r) => r.status === "pontuada");
 
   return (
     <div className="space-y-6">
@@ -39,12 +41,19 @@ async function Conteudo() {
         </p>
       </div>
 
-      {!temRodadas && (
+      {!emTeste && campeonatoComecou && (
+        <p className="cartao text-sm text-destaque">
+          O campeonato de verdade já começou (há escalações ou rodadas pontuadas), então não dá para testar por cima.
+        </p>
+      )}
+
+      {!emTeste && !campeonatoComecou && (
         <>
           <section className="cartao">
             <h2 className="mb-1 font-bold">Reprise do Brasileirão {config?.temporada}</h2>
             <p className="mb-3 text-xs opacity-70">
-              Usa os clubes, jogos e placares reais das rodadas escolhidas. Os scouts vêm da API-Football se o plano
+              O calendário real sincronizado é deixado de lado durante os testes e volta quando você apagar os dados de
+              teste. Usa os clubes, jogos e placares reais das rodadas escolhidas. Os scouts vêm da API-Football se o plano
               permitir essa temporada; senão são sorteados. Se a API não liberar os elencos, os jogadores são
               fictícios.
             </p>
@@ -75,7 +84,7 @@ async function Conteudo() {
         </>
       )}
 
-      {temRodadas && (
+      {emTeste && (
         <section className="cartao">
           <h2 className="mb-2 font-bold">Rodadas</h2>
           <ul className="mb-4 divide-y divide-borda text-sm">
@@ -86,7 +95,7 @@ async function Conteudo() {
               </li>
             ))}
           </ul>
-          {modo?.modo_teste ? (
+          {(rodadas ?? []).some((r) => r.status !== "pontuada") ? (
             <BotaoAcao
               acao={testeSimular}
               className="botao w-full"
@@ -95,7 +104,7 @@ async function Conteudo() {
               ⚽ Jogar próxima rodada
             </BotaoAcao>
           ) : (
-            <p className="text-xs opacity-70">Estas rodadas são do campeonato real. A simulação só funciona no modo de teste.</p>
+            <p className="text-sm text-verde">Todas as rodadas de teste foram jogadas. Confira o ranking!</p>
           )}
         </section>
       )}
