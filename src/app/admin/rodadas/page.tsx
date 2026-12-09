@@ -81,7 +81,7 @@ async function Conteudo() {
       <section className="cartao">
         <h2 className="mb-1 font-bold">Rodadas</h2>
         <p className="mb-3 text-xs opacity-70">
-          Fluxo: mercado aberto → fecha sozinho antes do 1º jogo → lançar scouts → pontuar → próxima abre.
+          Tudo automático: mercado abre → fecha antes do 1º jogo → scouts chegam da API → rodada é pontuada quando o último jogo termina → próxima abre. Os botões abaixo servem só para forçar.
         </p>
         <ul className="divide-y divide-borda">
           {(rodadas ?? []).map((r) => (

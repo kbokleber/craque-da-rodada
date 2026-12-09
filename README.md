@@ -13,9 +13,10 @@ instalado na tela inicial) e vai ganhar um APK Android que abre o site.
   (plano gratuito). O mercado fecha sozinho X minutos antes do primeiro jogo, e a próxima rodada abre quando a anterior
   é pontuada.
 - **Escalação:** 11 jogadores e 1 técnico em 7 formações, dentro do patrimônio. O capitão pontua em dobro.
-- **Pontuação:** os scouts por jogador vêm da [API-Football](https://www.api-football.com) (plano grátis, 100
-  consultas por dia, com limite configurável no app) depois de cada jogo. A API não traz bola na trave, e o admin lança
-  esse e qualquer correção à mão (o manual sempre vence a API). Depois o admin clica em **Pontuar**. O técnico pontua sozinho pelo placar. Os
+- **Pontuação automática:** os scouts por jogador vêm da [API-Football](https://www.api-football.com) (plano grátis,
+  100 consultas por dia, com limite configurável no app) depois dos jogos. Só contam os scouts que a API fornece. Quando
+  o último jogo da rodada termina, a rodada é pontuada sozinha e a próxima abre. O admin pode corrigir à mão se quiser
+  (a correção manual vence a API). O técnico pontua sozinho pelo placar. Os
   jogadores valorizam ou desvalorizam, e o patrimônio de cada um acompanha.
 - **Admin:** configurações da liga, regras do jogo, tabela de pontuação, membros (liberar, tornar admin, remover), link
   de convite, rodadas, importação de jogadores e lançamento de scouts.
@@ -53,7 +54,7 @@ A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
 4. **Variáveis de ambiente:** as do `.env.example`. Nenhuma precisa estar disponível no build.
 5. **Scheduled Tasks:**
    - `node scripts/sincronizar.mjs` em `*/5 * * * *` (calendário e placares; usa só o football-data, grátis)
-   - `node scripts/sincronizar.mjs scouts` em `30 23 * * *` (scouts da rodada na API-Football, 2 consultas por vez)
+   - `node scripts/sincronizar.mjs scouts` em `0 12,23 * * *` (scouts da rodada na API-Football, 2 consultas por vez, e pontuação automática)
 6. Ative o *auto deploy*: cada envio para a `main` publica sozinho.
 
 **E-mail do login:** o envio padrão do Supabase tem limite bem baixo de e-mails por hora. Para o grupo todo entrar sem

@@ -8,6 +8,8 @@ import type { Posicao } from "@/lib/futebol";
 const API = "https://v3.football.api-sports.io";
 
 const FINALIZADOS = ["FT", "AET", "PEN"];
+// jogos que não vão acontecer nesta rodada (adiados, cancelados...) não seguram a pontuação
+const FORA_DA_RODADA = ["PST", "CANC", "ABD", "AWD", "WO"];
 
 const POSICAO_API: Record<string, Posicao> = {
   G: "GOL",
@@ -113,7 +115,10 @@ export async function buscarScoutsRodada(rodada: number) {
     round: `Regular Season - ${rodada}`,
   });
   const encerrados = jogos.filter((j) => FINALIZADOS.includes(j.fixture.status.short)).map((j) => j.fixture.id);
-  if (encerrados.length === 0) return { jogos: 0, jogadores: 0, pendentes: jogos.length };
+  const pendentes = jogos.filter(
+    (j) => !FINALIZADOS.includes(j.fixture.status.short) && !FORA_DA_RODADA.includes(j.fixture.status.short),
+  ).length;
+  if (encerrados.length === 0) return { jogos: 0, jogadores: 0, pendentes };
 
   const detalhes: Jogo[] = [];
   for (let i = 0; i < encerrados.length; i += 20) {
@@ -183,7 +188,7 @@ export async function buscarScoutsRodada(rodada: number) {
     if (error) throw new ErroApi(error.message);
   }
 
-  return { jogos: detalhes.length, jogadores: linhas.length, pendentes: jogos.length - detalhes.length };
+  return { jogos: detalhes.length, jogadores: linhas.length, pendentes };
 }
 
 function scoutsDoJogador(s: Estatistica, posicao: Posicao, minutos: number, sofridos: number, golsContra: number) {

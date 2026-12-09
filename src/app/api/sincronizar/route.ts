@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
  *   /api/sincronizar           → calendário e placares (football-data.org, grátis)
  *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (API-Football, 2 consultas)
+ *                                e pontua a rodada sozinho quando todos os jogos terminaram
  */
 export async function GET(request: NextRequest) {
   const segredo = process.env.CRON_SECRET;
@@ -25,7 +26,17 @@ export async function GET(request: NextRequest) {
         .order("numero", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (rodada) scouts = { rodada: rodada.numero, ...(await buscarScoutsRodada(rodada.numero)) };
+      if (rodada) {
+        const r = await buscarScoutsRodada(rodada.numero);
+        // todos os jogos terminaram e os scouts chegaram: pontua sozinho
+        let pontuada = false;
+        if (r.jogos > 0 && r.pendentes === 0) {
+          const { error } = await db.rpc("pontuar_rodada_sistema", { p_numero: rodada.numero });
+          if (error) throw new Error(error.message);
+          pontuada = true;
+        }
+        scouts = { rodada: rodada.numero, ...r, pontuada };
+      }
     }
     return NextResponse.json({ calendario, scouts });
   } catch (e) {

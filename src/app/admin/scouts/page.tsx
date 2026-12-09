@@ -10,9 +10,9 @@ import { BotaoAcao } from "@/components/BotaoAcao";
 const POR_POSICAO: Record<string, string[]> = {
   GOL: ["SG", "DE", "DP", "GS", "G", "A", "FS", "FC", "CA", "CV", "GC", "PP"],
   ZAG: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF"],
-  LAT: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF", "FT"],
-  MEI: ["G", "A", "DS", "FD", "FF", "FT", "FS", "FC", "I", "PP", "CA", "CV", "GC"],
-  ATA: ["G", "A", "FD", "FF", "FT", "FS", "FC", "I", "PP", "DS", "CA", "CV", "GC"],
+  LAT: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF"],
+  MEI: ["G", "A", "DS", "FD", "FF", "FS", "FC", "I", "PP", "CA", "CV", "GC"],
+  ATA: ["G", "A", "FD", "FF", "FS", "FC", "I", "PP", "DS", "CA", "CV", "GC"],
   TEC: ["V", "E", "D"],
 };
 
@@ -86,8 +86,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
       {rodada && statusRodada !== "pontuada" && (
         <div className="cartao">
           <p className="mb-2 text-xs opacity-70">
-            Puxa da API-Football os scouts de todos os jogos já encerrados da rodada (2 consultas). Pode rodar de novo
-            depois dos últimos jogos. O que você lançar à mão abaixo não é apagado.
+            Os scouts chegam sozinhos depois dos jogos, e a rodada é pontuada sozinha quando todos terminam. Este botão
+            só força a busca agora (2 consultas). Corrigir à mão abaixo é opcional.
           </p>
           <BotaoAcao acao={buscarScoutsApi.bind(null, rodada)} className="botao w-full">
             Buscar scouts da rodada {rodada} na API
