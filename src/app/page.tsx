@@ -1,0 +1,123 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { exigirMembro } from "@/lib/sessao";
+import { NOME_STATUS, partidasDaRodada, rodadaAtual } from "@/lib/dados";
+import { ListaJogos } from "@/components/ListaJogos";
+import { Contagem } from "@/components/Contagem";
+import { dataHora, moeda, pontos } from "@/lib/futebol";
+import { Carregando } from "@/components/Carregando";
+import { Camisa } from "@/components/Camisa";
+
+export default function Inicio() {
+  return (
+    <Suspense fallback={<Carregando />}>
+      <Painel />
+    </Suspense>
+  );
+}
+
+async function Painel() {
+  const { supabase, perfil } = await exigirMembro();
+  const rodada = await rodadaAtual(supabase);
+
+  const { data: minha } = rodada
+    ? await supabase
+        .from("escalacoes")
+        .select("pontos, formacao, custo")
+        .eq("usuario_id", perfil.id)
+        .eq("rodada", rodada.numero)
+        .maybeSingle()
+    : { data: null };
+
+  const jogos = rodada ? await partidasDaRodada(supabase, rodada.numero) : [];
+
+  const { data: ranking } = await supabase
+    .from("ranking_geral")
+    .select("usuario_id, nome, nome_time, pontos")
+    .order("pontos", { ascending: false })
+    .limit(5);
+
+  return (
+    <div className="space-y-4">
+      <header className="flex items-center gap-3">
+        <Camisa camisa={perfil.camisa} tamanho={64} />
+        <div>
+          <p className="text-sm opacity-70">Olá, {perfil.nome || "craque"}!</p>
+          <h1 className="text-2xl font-bold">{perfil.nome_time}</h1>
+          <p className="text-sm text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>
+        </div>
+      </header>
+
+      <section className="cartao">
+        {rodada ? (
+          <>
+            <p className="text-sm opacity-70">Rodada {rodada.numero}</p>
+            <p className="text-xl font-bold">{NOME_STATUS[rodada.status]}</p>
+            {rodada.status === "aberta" && (
+              <p className="text-sm opacity-80">
+                Fecha {dataHora(rodada.fecha_em)}
+                {rodada.fecha_em && (
+                  <>
+                    {" "}· faltam <Contagem ate={rodada.fecha_em} />
+                  </>
+                )}
+              </p>
+            )}
+            <div className="mt-3 text-sm">
+              {minha ? (
+                <p>
+                  Seu time ({minha.formacao}) custou {moeda(minha.custo)}
+                  {minha.pontos !== null && (
+                    <>
+                      {" "}e fez <strong className="text-destaque">{pontos(minha.pontos)} pts</strong>
+                    </>
+                  )}
+                  .
+                </p>
+              ) : (
+                <p>Você ainda não escalou nesta rodada.</p>
+              )}
+            </div>
+            {rodada.status === "aberta" && (
+              <Link href="/escalar" className="botao mt-4 w-full">
+                {minha ? "Mexer no time" : "Escalar agora"}
+              </Link>
+            )}
+          </>
+        ) : (
+          <p>Nenhuma rodada aberta ainda. O admin avisa quando o mercado abrir.</p>
+        )}
+      </section>
+
+      {jogos.length > 0 && (
+        <section className="cartao">
+          <h2 className="mb-1 font-bold">Jogos da rodada {rodada?.numero}</h2>
+          <ListaJogos partidas={jogos} />
+        </section>
+      )}
+
+      <section className="cartao">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-bold">Classificação</h2>
+          <Link href="/ranking" className="text-sm text-destaque">
+            Ver tudo
+          </Link>
+        </div>
+        <ol className="space-y-1">
+          {(ranking ?? []).map((r, i) => (
+            <li key={r.usuario_id} className="flex justify-between text-sm">
+              <span>
+                {i + 1}. {r.nome_time || r.nome}
+              </span>
+              <span className="font-semibold">{pontos(r.pontos)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <Link href="/regras" className="botao-sec w-full">
+        📖 Regras do jogo
+      </Link>
+    </div>
+  );
+}

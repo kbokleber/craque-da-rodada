@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0b1f17;
+  --foreground: #eef6f1;
+  --card: #12301f;
+  --borda: #1f4a33;
+  --destaque: #f5c542;
+  --verde: #34d399;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-borda: var(--borda);
+  --color-destaque: var(--destaque);
+  --color-verde: var(--verde);
+  --font-sans: var(--font-geist-sans);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cartao {
+  @apply rounded-2xl border border-borda bg-card p-4;
+}
+
+.botao {
+  @apply inline-flex items-center justify-center rounded-xl bg-destaque px-4 py-3 font-semibold text-black active:scale-[0.98] disabled:opacity-50;
+}
+
+.botao-sec {
+  @apply inline-flex items-center justify-center rounded-xl border border-borda px-4 py-3 font-medium active:scale-[0.98] disabled:opacity-50;
+}
+
+.campo {
+  @apply w-full rounded-xl border border-borda bg-black/20 px-3 py-3 text-base outline-none focus:border-destaque;
+}
+
+.titulo {
+  @apply mb-4 text-2xl font-bold;
+}

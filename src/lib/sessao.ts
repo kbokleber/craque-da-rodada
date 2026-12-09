@@ -1,0 +1,40 @@
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { carregarConfiguracao } from "@/lib/dados";
+import type { Perfil } from "@/lib/futebol";
+
+/** Usuário logado e convidado, mesmo com inscrição pendente. */
+export async function exigirCadastrado({ permitirSemTime = false } = {}) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data: perfil } = await supabase
+    .from("perfis")
+    .select("id, email, nome, nome_time, camisa, clube_coracao, patrimonio, is_admin, inscricao_paga")
+    .eq("id", user.id)
+    .maybeSingle<Perfil>();
+  if (!perfil) redirect("/auth/sem-convite");
+  // primeiro acesso: monta o time antes de qualquer coisa
+  if (!perfil.nome_time && !permitirSemTime) redirect("/cadastro");
+
+  const config = await carregarConfiguracao(supabase);
+  const liberado = perfil.is_admin || perfil.inscricao_paga || Number(config?.taxa_inscricao ?? 0) === 0;
+
+  return { supabase, user, perfil, config, liberado };
+}
+
+/** Membro liberado pelo admin. Quem está pendente vai para a tela de pagamento. */
+export async function exigirMembro() {
+  const ctx = await exigirCadastrado();
+  if (!ctx.liberado) redirect("/inscricao");
+  return ctx;
+}
+
+export async function exigirAdmin() {
+  const ctx = await exigirMembro();
+  if (!ctx.perfil.is_admin) redirect("/");
+  return ctx;
+}

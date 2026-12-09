@@ -1,0 +1,58 @@
+# Craque da Rodada ⚽
+
+Fantasy game de futebol do Brasileirão para uma liga fechada de amigos. Funciona no celular pelo navegador (pode ser
+instalado na tela inicial) e vai ganhar um APK Android que abre o site.
+
+## Como funciona
+
+- **Entrada por convite:** o admin manda o link de convite no grupo do WhatsApp. A pessoa entra com o e-mail (link
+  mágico, sem senha), monta o time (nome, camisa e time do coração) e cai na tela do Pix.
+- **Inscrição paga (Pix manual):** o admin define o valor e a chave Pix. Quem não pagou não acessa o app. O admin
+  confere o Pix e clica em **Confirmar pagamento e liberar**.
+- **Rodadas automáticas:** o calendário do Brasileirão vem do [football-data.org](https://www.football-data.org)
+  (plano gratuito). O mercado fecha sozinho X minutos antes do primeiro jogo, e a próxima rodada abre quando a anterior
+  é pontuada.
+- **Escalação:** 11 jogadores e 1 técnico em 7 formações, dentro do patrimônio. O capitão pontua em dobro.
+- **Pontuação:** o admin lança os scouts por jogador e clica em **Pontuar**. O técnico pontua sozinho pelo placar. Os
+  jogadores valorizam ou desvalorizam, e o patrimônio de cada um acompanha.
+- **Admin:** configurações da liga, regras do jogo, tabela de pontuação, membros (liberar, tornar admin, remover), link
+  de convite, rodadas, importação de jogadores e lançamento de scouts.
+
+A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
+
+## Tecnologia
+
+- [Next.js 16](https://nextjs.org) (App Router) + Tailwind CSS
+- [Supabase](https://supabase.com) (Postgres, login por e-mail e regras de acesso no banco)
+
+## Configurar
+
+1. Crie um projeto no Supabase.
+2. No **SQL Editor**, rode em ordem os arquivos de `supabase/migrations/`.
+3. Em **Authentication > URL Configuration**, coloque a URL do site em *Site URL* e `https://SEU-DOMINIO/auth/callback`
+   em *Redirect URLs*.
+4. Copie `.env.example` para `.env.local` e preencha:
+   - `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings > API)
+   - `SUPABASE_SERVICE_ROLE_KEY` (só no servidor)
+   - `FOOTBALL_DATA_TOKEN` (cadastro gratuito em football-data.org)
+   - `CRON_SECRET` (qualquer texto longo e aleatório)
+5. `npm install` e `npm run dev`.
+6. Abra `/admin/membros` depois de entrar pela primeira vez para pegar o link de convite. Antes disso, pegue o código
+   com `select codigo_convite from configuracao;` e acesse `/convite/<codigo>`.
+
+### Atualização automática do calendário
+
+Agende uma chamada a `GET /api/sincronizar` com o cabeçalho `Authorization: Bearer <CRON_SECRET>` (uma vez por dia
+basta, e a cada poucos minutos em dia de jogo se quiser placar ao vivo). O admin também tem o botão **Sincronizar
+calendário agora**.
+
+### Importar jogadores
+
+Em **Admin > Jogadores**, cole uma linha por jogador:
+
+```
+Nome;Clube;SIGLA;POSICAO;PRECO
+```
+
+Posições: `GOL`, `LAT`, `ZAG`, `MEI`, `ATA`, `TEC`. Use o mesmo nome de clube que aparece depois da sincronização do
+calendário para os jogos e os jogadores ficarem ligados.
