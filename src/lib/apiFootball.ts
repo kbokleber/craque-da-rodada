@@ -22,7 +22,7 @@ const POSICAO_API: Record<string, Posicao> = {
   Attacker: "ATA",
 };
 
-type Time = { id: number; name: string; logo?: string };
+export type Time = { id: number; name: string; logo?: string };
 type Estatistica = {
   games: { minutes: number | null; position: string | null };
   offsides: number | null;
@@ -33,7 +33,7 @@ type Estatistica = {
   cards: { yellow: number | null; red: number | null };
   penalty: { missed: number | null; saved: number | null };
 };
-type Jogo = {
+export type Jogo = {
   fixture: { id: number; status: { short: string } };
   teams: { home: Time; away: Time };
   goals: { home: number | null; away: number | null };
@@ -43,7 +43,7 @@ type Jogo = {
 
 export class ErroApi extends Error {}
 
-async function chamar<T>(db: SupabaseClient, caminho: string, params: Record<string, string | number>) {
+export async function chamar<T>(db: SupabaseClient, caminho: string, params: Record<string, string | number>) {
   const chave = process.env.API_FOOTBALL_KEY;
   if (!chave) throw new ErroApi("Falta configurar API_FOOTBALL_KEY.");
 
@@ -65,14 +65,16 @@ async function contexto() {
   const db = createAdminClient();
   const { data: config } = await db
     .from("configuracao")
-    .select("temporada, af_liga, preco_inicial")
+    .select("temporada, temporada_teste, modo_teste, af_liga, preco_inicial")
     .eq("id", 1)
     .single();
-  return { db, temporada: config!.temporada as number, liga: config!.af_liga as number, preco: Number(config!.preco_inicial) };
+  // no modo de teste pode-se reprisar outra temporada (o plano grátis só libera temporadas antigas)
+  const temporada = (config!.modo_teste && config!.temporada_teste) || config!.temporada;
+  return { db, temporada: temporada as number, liga: config!.af_liga as number, preco: Number(config!.preco_inicial) };
 }
 
 /** Liga os times da API aos nossos clubes (pelo id já salvo ou pelo nome). Cria o clube se não achar. */
-async function mapearClubes(db: SupabaseClient, times: Time[]) {
+export async function mapearClubes(db: SupabaseClient, times: Time[]) {
   const { data: clubes } = await db.from("clubes").select("id, nome, sigla, af_id");
   const lista = clubes ?? [];
   const mapa = new Map<number, number>();
@@ -292,4 +294,16 @@ function normalizar(s: string) {
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
+}
+
+/** Todos os jogos de uma temporada da API-Football (1 consulta). Usado na reprise de temporadas antigas. */
+export async function jogosDaTemporada(temporada: number) {
+  const { db, liga } = await contexto();
+  const jogos = await chamar<(Jogo & { league: { round: string }; fixture: { date: string } })[]>(db, "/fixtures", {
+    league: liga,
+    season: temporada,
+  });
+  return jogos
+    .map((j) => ({ ...j, rodada: Number(/(\d+)\s*$/.exec(j.league.round)?.[1]) }))
+    .filter((j) => j.rodada > 0);
 }

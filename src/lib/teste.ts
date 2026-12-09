@@ -2,61 +2,82 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarJogosTemporada, salvarClubes } from "@/lib/sincronizar";
-import { buscarScoutsRodada, importarElencos } from "@/lib/apiFootball";
+import { buscarScoutsRodada, importarElencos, jogosDaTemporada, mapearClubes } from "@/lib/apiFootball";
 
 /**
  * Reprise: carrega rodadas reais já disputadas (clubes, jogos e placares do football-data.org)
  * para jogar de novo no modo de teste. Os placares só aparecem quando o admin simula a rodada.
  * `supabase` é o cliente do admin logado (as funções de teste checam se ele é admin).
  */
-export async function prepararReprise(supabase: SupabaseClient, de: number, ate: number) {
+export async function prepararReprise(supabase: SupabaseClient, de: number, ate: number, temporadaPedida?: number) {
   const { error: e0 } = await supabase.rpc("teste_iniciar");
   if (e0) throw new Error(e0.message);
 
-  const db = createAdminClient();
-  const { data: config } = await db.from("configuracao").select("temporada").eq("id", 1).single();
-  const temporada = config?.temporada ?? new Date().getFullYear();
-
-  const todas = await buscarJogosTemporada(temporada);
-  const jogos = todas.filter((m) => m.matchday! >= de && m.matchday! <= ate);
-  if (jogos.length === 0) {
-    await supabase.rpc("teste_limpar");
-    throw new Error(`Nenhum jogo encontrado entre as rodadas ${de} e ${ate} de ${temporada}.`);
-  }
-
-  const { porExterno, clubes } = await salvarClubes(db, jogos);
-
-  const rodadas = [...new Set(jogos.map((m) => m.matchday!))].sort((a, b) => a - b);
-  await db.from("rodadas").insert(rodadas.map((numero, i) => ({ numero, status: i === 0 ? "aberta" : "planejada" })));
-
-  const { error: e1 } = await db.from("partidas").upsert(
-    jogos.map((m) => ({
-      id: m.id,
-      rodada: m.matchday,
-      mandante_id: porExterno.get(m.homeTeam.id),
-      visitante_id: porExterno.get(m.awayTeam.id),
-      data_hora: m.utcDate,
-      status: "SCHEDULED",
-      gols_mandante: null,
-      gols_visitante: null,
-      real_mandante: m.score.fullTime.home,
-      real_visitante: m.score.fullTime.away,
-    })),
-  );
-  if (e1) throw new Error(e1.message);
-
-  // elencos: reais pela API-Football se o plano permitir; senão, fictícios
-  let elencos = "reais";
   try {
-    await importarElencos();
-  } catch (e) {
-    console.warn("[teste] elencos reais indisponíveis:", (e as Error).message);
-    elencos = "fictícios";
-  }
-  const { data: criados } = await supabase.rpc("teste_elencos_ficticios");
-  if (Number(criados) > 0 && elencos === "reais") elencos = "parte reais, parte fictícios";
+    const db = createAdminClient();
+    const { data: config } = await db.from("configuracao").select("temporada").eq("id", 1).single();
+    const atual = config?.temporada ?? new Date().getFullYear();
+    const temporada = temporadaPedida || atual;
+    await db.from("configuracao").update({ temporada_teste: temporada }).eq("id", 1);
 
-  return { rodadas, jogos: jogos.length, clubes, elencos };
+    // temporada atual: jogos do football-data (grátis); antigas: tudo da API-Football (elencos e scouts reais)
+    let partidas: Record<string, unknown>[] = [];
+    let clubes = 0;
+    if (temporada === atual) {
+      const jogos = (await buscarJogosTemporada(temporada)).filter((m) => m.matchday! >= de && m.matchday! <= ate);
+      const r = await salvarClubes(db, jogos);
+      clubes = r.clubes;
+      partidas = jogos.map((m) => ({
+        id: m.id,
+        rodada: m.matchday,
+        mandante_id: r.porExterno.get(m.homeTeam.id),
+        visitante_id: r.porExterno.get(m.awayTeam.id),
+        data_hora: m.utcDate,
+        real_mandante: m.score.fullTime.home,
+        real_visitante: m.score.fullTime.away,
+      }));
+    } else {
+      const jogos = (await jogosDaTemporada(temporada)).filter((j) => j.rodada >= de && j.rodada <= ate);
+      const mapa = await mapearClubes(
+        db,
+        jogos.flatMap((j) => [j.teams.home, j.teams.away]),
+      );
+      clubes = new Set(mapa.values()).size;
+      partidas = jogos.map((j) => ({
+        id: j.fixture.id,
+        rodada: j.rodada,
+        mandante_id: mapa.get(j.teams.home.id),
+        visitante_id: mapa.get(j.teams.away.id),
+        data_hora: j.fixture.date,
+        real_mandante: j.goals.home,
+        real_visitante: j.goals.away,
+      }));
+    }
+    if (partidas.length === 0) throw new Error(`Nenhum jogo encontrado entre as rodadas ${de} e ${ate} de ${temporada}.`);
+
+    const rodadas = [...new Set(partidas.map((p) => p.rodada as number))].sort((a, b) => a - b);
+    await db.from("rodadas").insert(rodadas.map((numero, i) => ({ numero, status: i === 0 ? "aberta" : "planejada" })));
+    const { error: e1 } = await db
+      .from("partidas")
+      .upsert(partidas.map((p) => ({ ...p, status: "SCHEDULED", gols_mandante: null, gols_visitante: null })));
+    if (e1) throw new Error(e1.message);
+
+    // elencos: reais pela API-Football se o plano permitir a temporada; senão, fictícios
+    let elencos = "reais";
+    try {
+      await importarElencos();
+    } catch (e) {
+      console.warn("[teste] elencos reais indisponíveis:", (e as Error).message);
+      elencos = "fictícios";
+    }
+    const { data: criados } = await supabase.rpc("teste_elencos_ficticios");
+    if (Number(criados) > 0 && elencos === "reais") elencos = "parte reais, parte fictícios";
+
+    return { rodadas, jogos: partidas.length, clubes, elencos, temporada };
+  } catch (e) {
+    await supabase.rpc("teste_limpar");
+    throw e;
+  }
 }
 
 /** Fecha o mercado, revela os placares, gera os scouts (reais da API ou sorteados) e pontua. */

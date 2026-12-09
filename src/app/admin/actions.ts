@@ -360,13 +360,14 @@ export async function testeReprise(_: Resultado, form: FormData): Promise<Result
   const { supabase } = await exigirAdmin();
   const de = Math.round(num(form.get("de")));
   const ate = Math.round(num(form.get("ate")));
+  const temporada = Math.round(num(form.get("temporada"))) || undefined;
   if (!(de >= 1 && ate <= 38 && de <= ate)) return erro("Escolha rodadas entre 1 e 38.");
   try {
     const { prepararReprise } = await import("@/lib/teste");
-    const r = await prepararReprise(supabase, de, ate);
+    const r = await prepararReprise(supabase, de, ate, temporada);
     revalidatePath("/", "layout");
     return ok(
-      `Reprise pronta: ${r.jogos} jogos reais das rodadas ${r.rodadas.join(", ")} (${r.clubes} clubes, elencos ${r.elencos}). ` +
+      `Reprise ${r.temporada} pronta: ${r.jogos} jogos reais das rodadas ${r.rodadas.join(", ")} (${r.clubes} clubes, elencos ${r.elencos}). ` +
         `A rodada ${r.rodadas[0]} está aberta: vá escalar!`,
     );
   } catch (e) {
@@ -393,6 +394,7 @@ export async function testeLimpar(): Promise<Resultado> {
   const { supabase } = await exigirAdmin();
   const { error } = await supabase.rpc("teste_limpar");
   if (error) return erro(error.message);
+  await supabase.from("configuracao").update({ temporada_teste: null }).eq("id", 1);
   revalidatePath("/", "layout");
   return ok("Dados de teste apagados. Usuários, configurações e regras continuam.");
 }
