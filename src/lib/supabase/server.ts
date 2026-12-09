@@ -1,7 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 export async function createClient() {
+  // sessão é sempre por requisição: nada de pré-renderizar (o supabase usa Date.now())
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(
