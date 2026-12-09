@@ -13,7 +13,9 @@ instalado na tela inicial) e vai ganhar um APK Android que abre o site.
   (plano gratuito). O mercado fecha sozinho X minutos antes do primeiro jogo, e a próxima rodada abre quando a anterior
   é pontuada.
 - **Escalação:** 11 jogadores e 1 técnico em 7 formações, dentro do patrimônio. O capitão pontua em dobro.
-- **Pontuação:** o admin lança os scouts por jogador e clica em **Pontuar**. O técnico pontua sozinho pelo placar. Os
+- **Pontuação:** os scouts por jogador vêm da [API-Football](https://www.api-football.com) (plano grátis, 100
+  consultas por dia, com limite configurável no app) depois de cada jogo. A API não traz bola na trave, e o admin lança
+  esse e qualquer correção à mão (o manual sempre vence a API). Depois o admin clica em **Pontuar**. O técnico pontua sozinho pelo placar. Os
   jogadores valorizam ou desvalorizam, e o patrimônio de cada um acompanha.
 - **Admin:** configurações da liga, regras do jogo, tabela de pontuação, membros (liberar, tornar admin, remover), link
   de convite, rodadas, importação de jogadores e lançamento de scouts.
@@ -36,6 +38,7 @@ A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
    - `SUPABASE_URL` e `SUPABASE_ANON_KEY` (Project Settings > API)
    - `SUPABASE_SERVICE_ROLE_KEY` (só no servidor)
    - `FOOTBALL_DATA_TOKEN` (cadastro gratuito em football-data.org)
+   - `API_FOOTBALL_KEY` (cadastro gratuito em dashboard.api-football.com)
    - `CRON_SECRET` (qualquer texto longo e aleatório)
 5. `npm install` e `npm run dev`.
 6. Abra `/admin/membros` depois de entrar pela primeira vez para pegar o link de convite. Antes disso, pegue o código
@@ -48,8 +51,9 @@ A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
    branch `main`, build pack **Dockerfile**, porta **3000**.
 3. **Domínio:** em *Domains*, `https://craquerodada.kbosolucoes.com.br` (o Coolify gera o HTTPS).
 4. **Variáveis de ambiente:** as do `.env.example`. Nenhuma precisa estar disponível no build.
-5. **Scheduled Tasks:** comando `node scripts/sincronizar.mjs`, por exemplo `0 6 * * *` (todo dia às 6h) e
-   `*/5 * * * 6,0` (a cada 5 minutos no fim de semana, para os placares).
+5. **Scheduled Tasks:**
+   - `node scripts/sincronizar.mjs` em `*/5 * * * *` (calendário e placares; usa só o football-data, grátis)
+   - `node scripts/sincronizar.mjs scouts` em `30 23 * * *` (scouts da rodada na API-Football, 2 consultas por vez)
 6. Ative o *auto deploy*: cada envio para a `main` publica sozinho.
 
 **E-mail do login:** o envio padrão do Supabase tem limite bem baixo de e-mails por hora. Para o grupo todo entrar sem
@@ -61,6 +65,15 @@ kbosolucoes ou um serviço como o Resend).
 Fora do Coolify, agende uma chamada a `GET /api/sincronizar` com o cabeçalho `Authorization: Bearer <CRON_SECRET>` (uma vez por dia
 basta, e a cada poucos minutos em dia de jogo se quiser placar ao vivo). O admin também tem o botão **Sincronizar
 calendário agora**.
+
+### Consumo da API-Football (plano grátis)
+
+| Uso | Consultas |
+| --- | --- |
+| Importar elencos e técnicos (uma vez por temporada) | ~41 |
+| Scouts de uma rodada inteira | 2 |
+
+O app conta as consultas por dia e para antes do limite (padrão 90, ajustável em **Admin > Liga**).
 
 ### Importar jogadores
 

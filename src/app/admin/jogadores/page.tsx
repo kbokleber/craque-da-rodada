@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
-import { moeda, NOME_POSICAO, type Clube, type Jogador } from "@/lib/futebol";
+import { type Clube, type Jogador } from "@/lib/futebol";
+import { EditarJogador } from "./EditarJogador";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { alternarJogador, importarJogadores } from "../actions";
+import { alternarJogador, importarElencosApi, importarJogadores } from "../actions";
 
 export default function AdminJogadores({ searchParams }: PageProps<"/admin/jogadores">) {
   return (
@@ -33,7 +34,19 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
   return (
     <div className="space-y-6">
       <section className="cartao">
-        <h2 className="mb-1 font-bold">Importar jogadores</h2>
+        <h2 className="mb-1 font-bold">Importar elencos da API</h2>
+        <p className="mb-3 text-xs opacity-70">
+          Busca jogadores e técnicos dos 20 clubes na API-Football (cerca de 41 consultas, uma vez por temporada). Se o
+          limite do dia acabar no meio, rode de novo no dia seguinte que ele continua de onde parou. A API não separa
+          lateral de zagueiro: todos entram como zagueiros e você ajusta abaixo.
+        </p>
+        <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar elencos? Usa cerca de 41 consultas do dia.">
+          Importar elencos
+        </BotaoAcao>
+      </section>
+
+      <section className="cartao">
+        <h2 className="mb-1 font-bold">Importar jogadores por planilha</h2>
         <p className="mb-3 text-xs opacity-70">
           Cole uma linha por jogador no formato <code>Nome;Clube;SIGLA;POSIÇÃO;PREÇO</code>. Posições: GOL, LAT, ZAG,
           MEI, ATA, TEC. Clubes novos são criados sozinhos e jogador repetido é atualizado. Dá para copiar direto de uma
@@ -70,9 +83,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
           <ul className="divide-y divide-borda">
             {(jogadores ?? []).map((j) => (
               <li key={j.id} className={`flex items-center gap-2 py-2 text-sm ${j.ativo ? "" : "opacity-40"}`}>
-                <span className="w-16 text-xs opacity-70">{NOME_POSICAO[j.posicao]}</span>
-                <span className="flex-1">{j.nome}</span>
-                <span>{moeda(j.preco)}</span>
+                <span className="min-w-0 flex-1 truncate">{j.nome}</span>
+                <EditarJogador jogador={{ ...j, preco: Number(j.preco) }} />
                 <BotaoAcao acao={alternarJogador.bind(null, j.id, !j.ativo)}>{j.ativo ? "Tirar" : "Voltar"}</BotaoAcao>
               </li>
             ))}

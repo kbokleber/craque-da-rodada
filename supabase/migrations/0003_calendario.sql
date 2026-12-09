@@ -158,3 +158,5 @@ begin
   perform atualizar_rodadas();
 end;
 $$;
+grant execute on function recalcular_prazos() to service_role;
+grant execute on function atualizar_rodadas() to service_role;

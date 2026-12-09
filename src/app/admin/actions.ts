@@ -29,6 +29,8 @@ export async function salvarConfiguracao(_: Resultado, form: FormData): Promise<
       chave_pix: String(form.get("chave_pix") ?? "").trim(),
       instrucoes_pagamento: String(form.get("instrucoes_pagamento") ?? "").trim(),
       patrimonio_inicial: patrimonio,
+      af_limite_diario: Math.max(0, Math.min(100, Math.round(num(form.get("af_limite_diario")) || 0))),
+      preco_inicial: Math.max(1, num(form.get("preco_inicial")) || 5),
     })
     .eq("id", 1);
   if (error) return erro(error.message);
@@ -190,36 +192,87 @@ export async function salvarScouts(_: Resultado, form: FormData): Promise<Result
   const rodada = num(form.get("rodada"));
   if (!Number.isInteger(rodada)) return erro("Rodada inválida.");
 
-  // campos no formato s_<jogadorId>_<SIGLA>
-  const porJogador = new Map<number, Record<string, number>>();
+  // campos no formato s_<jogadorId>_<SIGLA>; campo vazio conta como 0
+  const digitado = new Map<number, Record<string, number>>();
   const jogaram = new Set(form.getAll("jogou").map((v) => Number(v)));
   for (const [chave, valor] of form.entries()) {
     const m = /^s_(\d+)_([A-Z]+)$/.exec(chave);
     if (!m) continue;
     const id = Number(m[1]);
-    const qtd = num(valor);
-    if (!porJogador.has(id)) porJogador.set(id, {});
-    if (qtd) porJogador.get(id)![m[2]] = qtd;
+    if (!digitado.has(id)) digitado.set(id, {});
+    digitado.get(id)![m[2]] = num(valor) || 0;
   }
+  const ids = [...digitado.keys()];
+  if (ids.length === 0) return erro("Nada para salvar.");
 
-  const salvar = [...porJogador.entries()].filter(([id, v]) => jogaram.has(id) || Object.keys(v).length > 0);
-  const apagar = [...porJogador.keys()].filter((id) => !salvar.some(([s]) => s === id));
+  const { data: atuais } = await supabase.from("scouts").select("jogador_id, api").eq("rodada", rodada).in("jogador_id", ids);
+  const apiPor = new Map((atuais ?? []).map((s) => [s.jogador_id, (s.api ?? {}) as Record<string, number>]));
+
+  const salvar: { rodada: number; jogador_id: number; manuais: Record<string, number> }[] = [];
+  const apagar: number[] = [];
+  for (const [id, valores] of digitado) {
+    const api = apiPor.get(id) ?? {};
+    // só vira "manual" o que for diferente do que a API trouxe
+    const manuais = Object.fromEntries(Object.entries(valores).filter(([sigla, v]) => v !== (api[sigla] ?? 0)));
+    const temAlgo = jogaram.has(id) || Object.keys(api).length > 0 || Object.values(valores).some((v) => v);
+    if (temAlgo) salvar.push({ rodada, jogador_id: id, manuais });
+    else if (apiPor.has(id)) apagar.push(id);
+  }
 
   if (salvar.length) {
-    const { error } = await supabase
-      .from("scouts")
-      .upsert(salvar.map(([jogador_id, valores]) => ({ rodada, jogador_id, valores })), {
-        onConflict: "rodada,jogador_id",
-      });
+    const { error } = await supabase.from("scouts").upsert(salvar, { onConflict: "rodada,jogador_id" });
     if (error) return erro(error.message);
   }
-  if (apagar.length) {
-    await supabase.from("scouts").delete().eq("rodada", rodada).in("jogador_id", apagar);
-  }
+  if (apagar.length) await supabase.from("scouts").delete().eq("rodada", rodada).in("jogador_id", apagar);
+
   revalidatePath("/admin/scouts");
   return ok(`Scouts de ${salvar.length} jogador(es) salvos.`);
 }
 
+// ---------------------------------------------------------------- API-Football
+
+export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
+  await exigirAdmin();
+  try {
+    const { buscarScoutsRodada } = await import("@/lib/apiFootball");
+    const r = await buscarScoutsRodada(rodada);
+    revalidatePath("/admin/scouts");
+    if (r.jogos === 0) return ok("Nenhum jogo desta rodada terminou ainda.");
+    return ok(
+      `Scouts de ${r.jogadores} jogadores em ${r.jogos} jogo(s).` +
+        (r.pendentes ? ` ${r.pendentes} jogo(s) ainda não terminaram.` : "") +
+        " Confira e lance à mão o que a API não traz (bola na trave).",
+    );
+  } catch (e) {
+    return erro((e as Error).message);
+  }
+}
+
+export async function importarElencosApi(): Promise<Resultado> {
+  await exigirAdmin();
+  try {
+    const { importarElencos } = await import("@/lib/apiFootball");
+    const r = await importarElencos();
+    revalidatePath("/admin/jogadores");
+    return ok(
+      `${r.jogadores} jogadores de ${r.clubes} clube(s) importados. Laterais entram como zagueiros: ajuste a posição deles.`,
+    );
+  } catch (e) {
+    return erro(`${(e as Error).message} O que já foi importado ficou salvo; rode de novo para continuar.`);
+  }
+}
+
+export async function editarJogador(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const id = num(form.get("id"));
+  const posicao = String(form.get("posicao")) as Posicao;
+  const preco = num(form.get("preco"));
+  if (!POSICOES.includes(posicao) || !(preco >= 1)) return erro("Confira posição e preço (mínimo 1).");
+  const { error } = await supabase.from("jogadores").update({ posicao, preco }).eq("id", id);
+  if (error) return erro(error.message);
+  revalidatePath("/admin/jogadores");
+  return ok("Salvo.");
+}
 // ---------------------------------------------------------------- Calendário
 
 export async function sincronizarAgora(): Promise<Resultado> {

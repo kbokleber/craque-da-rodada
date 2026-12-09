@@ -3,11 +3,12 @@ import { exigirAdmin } from "@/lib/sessao";
 import { NOME_POSICAO, type Clube, type Jogador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
-import { salvarScouts } from "../actions";
+import { buscarScoutsApi, salvarScouts } from "../actions";
+import { BotaoAcao } from "@/components/BotaoAcao";
 
 // Scouts que fazem sentido para cada posição (o resto fica escondido para a tela caber no celular)
 const POR_POSICAO: Record<string, string[]> = {
-  GOL: ["SG", "DE", "DP", "GS", "G", "A", "CA", "CV", "GC"],
+  GOL: ["SG", "DE", "DP", "GS", "G", "A", "FS", "FC", "CA", "CV", "GC", "PP"],
   ZAG: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF"],
   LAT: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF", "FT"],
   MEI: ["G", "A", "DS", "FD", "FF", "FT", "FS", "FC", "I", "PP", "CA", "CV", "GC"],
@@ -82,6 +83,18 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
         <button className="botao">Ir</button>
       </form>
 
+      {rodada && statusRodada !== "pontuada" && (
+        <div className="cartao">
+          <p className="mb-2 text-xs opacity-70">
+            Puxa da API-Football os scouts de todos os jogos já encerrados da rodada (2 consultas). Pode rodar de novo
+            depois dos últimos jogos. O que você lançar à mão abaixo não é apagado.
+          </p>
+          <BotaoAcao acao={buscarScoutsApi.bind(null, rodada)} className="botao w-full">
+            Buscar scouts da rodada {rodada} na API
+          </BotaoAcao>
+        </div>
+      )}
+
       {statusRodada === "pontuada" && (
         <p className="text-sm text-destaque">Esta rodada já foi pontuada. Mudanças aqui não mudam mais os pontos.</p>
       )}
@@ -90,7 +103,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
         <FormAcao acao={salvarScouts} botao="Salvar scouts deste clube">
           <input type="hidden" name="rodada" value={rodada} />
           <p className="text-xs opacity-70">
-            Marque “jogou” para quem entrou em campo (mesmo sem scout) e preencha as quantidades.
+            Marque “jogou” para quem entrou em campo (mesmo sem scout) e preencha as quantidades. O que vier
+            diferente da API fica valendo como correção manual.
           </p>
           {jogadores.map((j) => {
             const atual = existentes.get(j.id);

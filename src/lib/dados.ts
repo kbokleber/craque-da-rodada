@@ -13,12 +13,14 @@ export type Configuracao = {
   fechar_minutos_antes: number;
   abrir_automatico: boolean;
   ultima_sincronizacao: string | null;
+  af_limite_diario: number;
+  preco_inicial: number;
 };
 
 export async function carregarConfiguracao(supabase: SupabaseClient) {
   const { data } = await supabase
     .from("configuracao")
-    .select("nome_liga, taxa_inscricao, chave_pix, instrucoes_pagamento, patrimonio_inicial, codigo_convite, regras_texto, temporada, fechar_minutos_antes, abrir_automatico, ultima_sincronizacao")
+    .select("nome_liga, taxa_inscricao, chave_pix, instrucoes_pagamento, patrimonio_inicial, codigo_convite, regras_texto, temporada, fechar_minutos_antes, abrir_automatico, ultima_sincronizacao, af_limite_diario, preco_inicial")
     .eq("id", 1)
     .single<Configuracao>();
   return data;

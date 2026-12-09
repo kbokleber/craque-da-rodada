@@ -3,6 +3,7 @@ import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { salvarConfiguracao, salvarRegras, salvarRegrasTexto } from "./actions";
+import { usoHoje } from "@/lib/apiFootball";
 
 export default function AdminLiga() {
   return (
@@ -14,6 +15,7 @@ export default function AdminLiga() {
 
 async function Conteudo() {
   const { supabase, config } = await exigirAdmin();
+  const usadas = await usoHoje(supabase);
   const { data: regras } = await supabase.from("regras_pontuacao").select("sigla, descricao, pontos").order("pontos", { ascending: false });
 
   return (
@@ -54,6 +56,26 @@ async function Conteudo() {
               name="patrimonio_inicial"
               inputMode="decimal"
               defaultValue={String(config?.patrimonio_inicial ?? 100)}
+              className="campo mt-1"
+            />
+          </label>
+          <label className="block text-sm">
+            Preço inicial de jogador novo (F$)
+            <input
+              name="preco_inicial"
+              inputMode="decimal"
+              defaultValue={String(config?.preco_inicial ?? 5)}
+              className="campo mt-1"
+            />
+          </label>
+          <label className="block text-sm">
+            Limite de consultas por dia à API-Football (plano grátis: 100). Usadas hoje: {usadas}
+            <input
+              name="af_limite_diario"
+              type="number"
+              min={0}
+              max={100}
+              defaultValue={config?.af_limite_diario ?? 90}
               className="campo mt-1"
             />
           </label>
