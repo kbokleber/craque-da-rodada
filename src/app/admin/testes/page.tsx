@@ -1,0 +1,119 @@
+import { Suspense } from "react";
+import { exigirAdmin } from "@/lib/sessao";
+import { NOME_STATUS } from "@/lib/dados";
+import type { Rodada } from "@/lib/futebol";
+import { Carregando } from "@/components/Carregando";
+import { FormAcao } from "@/components/FormAcao";
+import { BotaoAcao } from "@/components/BotaoAcao";
+import { testeGerarFicticio, testeLimpar, testeReprise, testeSimular } from "../actions";
+
+export default function AdminTestes() {
+  return (
+    <Suspense fallback={<Carregando />}>
+      <Conteudo />
+    </Suspense>
+  );
+}
+
+async function Conteudo() {
+  const { supabase, config } = await exigirAdmin();
+  const { data: modo } = await supabase.from("configuracao").select("modo_teste").eq("id", 1).single();
+  const { data: rodadas } = await supabase
+    .from("rodadas")
+    .select("numero, status, fecha_em")
+    .order("numero")
+    .returns<Rodada[]>();
+  const temRodadas = (rodadas?.length ?? 0) > 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="cartao text-sm">
+        <p>
+          Teste o jogo inteiro sem esperar o campeonato: você controla o relógio. Escale, clique em{" "}
+          <strong>Jogar próxima rodada</strong> e veja pontuação, ranking e valorização. No fim, apague tudo antes do
+          campeonato de verdade.
+        </p>
+        <p className="mt-2 opacity-70">
+          Modo de teste: <strong>{modo?.modo_teste ? "ligado" : "desligado"}</strong>. Enquanto estiver ligado, o calendário
+          real não é sincronizado.
+        </p>
+      </div>
+
+      {!temRodadas && (
+        <>
+          <section className="cartao">
+            <h2 className="mb-1 font-bold">Reprise do Brasileirão {config?.temporada}</h2>
+            <p className="mb-3 text-xs opacity-70">
+              Usa os clubes, jogos e placares reais das rodadas escolhidas. Os scouts vêm da API-Football se o plano
+              permitir essa temporada; senão são sorteados. Se a API não liberar os elencos, os jogadores são
+              fictícios.
+            </p>
+            <FormAcao acao={testeReprise} botao="Preparar reprise">
+              <div className="flex gap-2">
+                <label className="block flex-1 text-sm">
+                  Da rodada
+                  <input name="de" type="number" min={1} max={38} defaultValue={34} className="campo mt-1" />
+                </label>
+                <label className="block flex-1 text-sm">
+                  Até a rodada
+                  <input name="ate" type="number" min={1} max={38} defaultValue={38} className="campo mt-1" />
+                </label>
+              </div>
+            </FormAcao>
+          </section>
+
+          <section className="cartao">
+            <h2 className="mb-1 font-bold">Temporada fictícia</h2>
+            <p className="mb-3 text-xs opacity-70">10 clubes inventados, jogadores e placares sorteados. Não usa API.</p>
+            <FormAcao acao={testeGerarFicticio} botao="Criar temporada de teste">
+              <label className="block text-sm">
+                Quantas rodadas
+                <input name="rodadas" type="number" min={1} max={38} defaultValue={5} className="campo mt-1" />
+              </label>
+            </FormAcao>
+          </section>
+        </>
+      )}
+
+      {temRodadas && (
+        <section className="cartao">
+          <h2 className="mb-2 font-bold">Rodadas</h2>
+          <ul className="mb-4 divide-y divide-borda text-sm">
+            {(rodadas ?? []).map((r) => (
+              <li key={r.numero} className="flex justify-between py-1.5">
+                <span>Rodada {r.numero}</span>
+                <span className="opacity-70">{NOME_STATUS[r.status]}</span>
+              </li>
+            ))}
+          </ul>
+          {modo?.modo_teste ? (
+            <BotaoAcao
+              acao={testeSimular}
+              className="botao w-full"
+              confirmar="Jogar a rodada agora? O mercado fecha, os jogos acontecem e a rodada é pontuada."
+            >
+              ⚽ Jogar próxima rodada
+            </BotaoAcao>
+          ) : (
+            <p className="text-xs opacity-70">Estas rodadas são do campeonato real. A simulação só funciona no modo de teste.</p>
+          )}
+        </section>
+      )}
+
+      <section className="cartao">
+        <h2 className="mb-1 font-bold">Apagar dados de teste</h2>
+        <p className="mb-3 text-xs opacity-70">
+          Apaga rodadas, jogos, scouts e escalações, volta preços e patrimônios ao início e desliga o modo de teste.
+          Usuários, pagamentos, configurações e regras continuam.
+        </p>
+        <BotaoAcao
+          acao={testeLimpar}
+          className="botao-sec w-full"
+          confirmar="Apagar TODAS as rodadas, jogos, scouts e escalações? Não dá para desfazer."
+        >
+          Apagar dados de teste
+        </BotaoAcao>
+      </section>
+    </div>
+  );
+}

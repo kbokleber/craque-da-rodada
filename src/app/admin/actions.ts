@@ -298,3 +298,55 @@ export async function salvarCalendario(_: Resultado, form: FormData): Promise<Re
   if (error) return erro(error.message);
   return ok("Salvo. Clique em sincronizar para recalcular os prazos.");
 }
+
+// ---------------------------------------------------------------- Modo de teste
+
+export async function testeGerarFicticio(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const n = Math.min(38, Math.max(1, Math.round(num(form.get("rodadas")) || 5)));
+  const { error } = await supabase.rpc("teste_gerar", { p_rodadas: n });
+  if (error) return erro(error.message);
+  revalidatePath("/", "layout");
+  return ok(`Temporada de teste criada com ${n} rodadas. A rodada 1 está aberta: vá escalar!`);
+}
+
+export async function testeReprise(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const de = Math.round(num(form.get("de")));
+  const ate = Math.round(num(form.get("ate")));
+  if (!(de >= 1 && ate <= 38 && de <= ate)) return erro("Escolha rodadas entre 1 e 38.");
+  try {
+    const { prepararReprise } = await import("@/lib/teste");
+    const r = await prepararReprise(supabase, de, ate);
+    revalidatePath("/", "layout");
+    return ok(
+      `Reprise pronta: ${r.jogos} jogos reais das rodadas ${r.rodadas.join(", ")} (${r.clubes} clubes, elencos ${r.elencos}). ` +
+        `A rodada ${r.rodadas[0]} está aberta: vá escalar!`,
+    );
+  } catch (e) {
+    return erro((e as Error).message);
+  }
+}
+
+export async function testeSimular(): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  try {
+    const { simularProximaRodada } = await import("@/lib/teste");
+    const r = await simularProximaRodada(supabase);
+    revalidatePath("/", "layout");
+    return ok(
+      `Rodada ${r.rodada} jogada e pontuada (${r.scoutsReais ? "scouts reais da API" : "scouts sorteados"}). ` +
+        "Se houver próxima, o mercado dela já abriu.",
+    );
+  } catch (e) {
+    return erro((e as Error).message);
+  }
+}
+
+export async function testeLimpar(): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const { error } = await supabase.rpc("teste_limpar");
+  if (error) return erro(error.message);
+  revalidatePath("/", "layout");
+  return ok("Dados de teste apagados. Usuários, configurações e regras continuam.");
+}

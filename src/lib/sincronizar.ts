@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const API = "https://api.football-data.org/v4";
 
 type TimeApi = { id: number; name: string; shortName?: string; tla?: string; crest?: string };
-type PartidaApi = {
+export type PartidaApi = {
   id: number;
   utcDate: string;
   status: string;
@@ -15,32 +15,33 @@ type PartidaApi = {
   score: { fullTime: { home: number | null; away: number | null } };
 };
 
-/** Busca jogos do Brasileirão e atualiza clubes, partidas, rodadas e prazos. */
-export async function sincronizarCalendario() {
+type Db = ReturnType<typeof createAdminClient>;
+
+/** Busca todos os jogos da temporada no football-data.org (1 consulta). */
+export async function buscarJogosTemporada(temporada: number) {
   const token = process.env.FOOTBALL_DATA_TOKEN;
   if (!token) throw new Error("Falta configurar FOOTBALL_DATA_TOKEN.");
-
-  const db = createAdminClient();
-  const { data: config } = await db.from("configuracao").select("temporada").eq("id", 1).single();
-  const temporada = config?.temporada ?? new Date().getFullYear();
-
   const resp = await fetch(`${API}/competitions/BSA/matches?season=${temporada}`, {
     headers: { "X-Auth-Token": token },
     cache: "no-store",
   });
   if (!resp.ok) throw new Error(`football-data.org respondeu ${resp.status}`);
   const { matches } = (await resp.json()) as { matches: PartidaApi[] };
-  const partidas = matches.filter((m) => m.matchday);
+  return matches.filter((m) => m.matchday);
+}
 
-  // 1) clubes
+/** Cria ou atualiza os clubes dos jogos. Devolve o mapa id do football-data → id do clube. */
+export async function salvarClubes(db: Db, partidas: PartidaApi[]) {
   const times = new Map<number, TimeApi>();
   for (const m of partidas) {
     times.set(m.homeTeam.id, m.homeTeam);
     times.set(m.awayTeam.id, m.awayTeam);
   }
   const { data: existentes } = await db.from("clubes").select("id, nome, externo_id");
-  const porExterno = new Map((existentes ?? []).filter((c) => c.externo_id).map((c) => [c.externo_id, c.id]));
-  const porNome = new Map((existentes ?? []).map((c) => [normalizar(c.nome), c.id]));
+  const porExterno = new Map<number, number>(
+    (existentes ?? []).filter((c) => c.externo_id).map((c) => [c.externo_id as number, c.id as number]),
+  );
+  const porNome = new Map((existentes ?? []).map((c) => [normalizar(c.nome), c.id as number]));
 
   for (const t of times.values()) {
     const nome = t.shortName || t.name;
@@ -58,6 +59,19 @@ export async function sincronizarCalendario() {
       if (data) porExterno.set(t.id, data.id);
     }
   }
+  return { porExterno, clubes: times.size };
+}
+
+/** Busca jogos do Brasileirão e atualiza clubes, partidas, rodadas e prazos. */
+export async function sincronizarCalendario() {
+  const db = createAdminClient();
+  const { data: config } = await db.from("configuracao").select("temporada, modo_teste").eq("id", 1).single();
+  // no modo de teste o relógio é do admin: o calendário real não mexe em nada
+  if (config?.modo_teste) return { partidas: 0, clubes: 0, modoTeste: true };
+  const temporada = config?.temporada ?? new Date().getFullYear();
+
+  const partidas = await buscarJogosTemporada(temporada);
+  const { porExterno, clubes } = await salvarClubes(db, partidas);
 
   // 2) partidas
   const { error } = await db.from("partidas").upsert(
@@ -79,7 +93,7 @@ export async function sincronizarCalendario() {
   await db.rpc("atualizar_rodadas");
   await db.from("configuracao").update({ ultima_sincronizacao: new Date().toISOString() }).eq("id", 1);
 
-  return { partidas: partidas.length, clubes: times.size };
+  return { partidas: partidas.length, clubes };
 }
 
 function normalizar(s: string) {
