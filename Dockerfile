@@ -25,5 +25,5 @@ COPY --chown=app:app scripts/sincronizar.mjs ./scripts/sincronizar.mjs
 USER app
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD wget -qO- http://127.0.0.1:3000/login >/dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/api/saude >/dev/null || exit 1
 CMD ["node", "server.js"]
