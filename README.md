@@ -5,9 +5,11 @@ instalado na tela inicial) e vai ganhar um APK Android que abre o site.
 
 ## Como funciona
 
-- **Entrada por convite:** o admin manda o link de convite no grupo do WhatsApp. A pessoa entra com o e-mail (link
+- **Várias ligas:** cada liga tem seu link de convite, sua taxa e sua liberação de Pix. Cada pessoa tem um time só,
+  que pontua em todas as ligas em que ela está. Admins veem e administram todas as ligas.
+- **Entrada por convite:** o admin manda o link de convite da liga no grupo do WhatsApp. A pessoa entra com o e-mail (link
   mágico, sem senha), monta o time (nome, camisa e time do coração) e cai na tela do Pix.
-- **Inscrição paga (Pix manual):** o admin define o valor e a chave Pix. Quem não pagou não acessa o app. O admin
+- **Inscrição paga (Pix manual):** o admin define, por liga, o valor e a chave Pix. Quem não pagou não acessa o app. O admin
   confere o Pix e clica em **Confirmar pagamento e liberar**.
 - **Rodadas automáticas:** o calendário do Brasileirão vem do [football-data.org](https://www.football-data.org)
   (plano gratuito). O mercado fecha sozinho X minutos antes do primeiro jogo, e a próxima rodada abre quando a anterior
@@ -21,7 +23,13 @@ instalado na tela inicial) e vai ganhar um APK Android que abre o site.
 - **Admin:** configurações da liga, regras do jogo, tabela de pontuação, membros (liberar, tornar admin, remover), link
   de convite, rodadas, importação de jogadores e lançamento de scouts.
 
-A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
+Os e-mails de `ADMIN_EMAILS` entram como admin sem convite. Se não houver nenhum, a primeira pessoa que entrar pelo
+link de convite vira admin.
+
+### Modo de teste
+
+Em **Admin → Testes** dá para reprisar as últimas rodadas do Brasileirão (clubes, jogos e placares reais) ou criar uma
+temporada fictícia, jogar uma rodada por clique e, no fim, apagar tudo antes do campeonato de verdade.
 
 ## Tecnologia
 
@@ -42,8 +50,8 @@ A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
    - `API_FOOTBALL_KEY` (cadastro gratuito em dashboard.api-football.com)
    - `CRON_SECRET` (qualquer texto longo e aleatório)
 5. `npm install` e `npm run dev`.
-6. Abra `/admin/membros` depois de entrar pela primeira vez para pegar o link de convite. Antes disso, pegue o código
-   com `select codigo_convite from configuracao;` e acesse `/convite/<codigo>`.
+6. Coloque seu e-mail em `ADMIN_EMAILS` para entrar direto como admin, e pegue os links de convite em
+   **Admin → Ligas**.
 
 ### Publicar no Coolify (Docker)
 

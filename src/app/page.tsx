@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { NOME_STATUS, partidasDaRodada, rodadaAtual } from "@/lib/dados";
+import { minhasLigas, NOME_STATUS, partidasDaRodada, rodadaAtual } from "@/lib/dados";
 import { ListaJogos } from "@/components/ListaJogos";
 import { Contagem } from "@/components/Contagem";
 import { dataHora, moeda, pontos } from "@/lib/futebol";
@@ -31,11 +31,16 @@ async function Painel() {
 
   const jogos = rodada ? await partidasDaRodada(supabase, rodada.numero) : [];
 
-  const { data: ranking } = await supabase
-    .from("ranking_geral")
-    .select("usuario_id, nome, nome_time, pontos")
-    .order("pontos", { ascending: false })
-    .limit(5);
+  const ligas = await minhasLigas(supabase);
+  const liga = ligas[0];
+  const { data: ranking } = liga
+    ? await supabase
+        .from("ranking_liga")
+        .select("usuario_id, nome, nome_time, pontos")
+        .eq("liga_id", liga.id)
+        .order("pontos", { ascending: false })
+        .limit(5)
+    : { data: [] };
 
   return (
     <div className="space-y-4">
@@ -98,7 +103,7 @@ async function Painel() {
 
       <section className="cartao">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-bold">Classificação</h2>
+          <h2 className="font-bold">Classificação{liga ? ` · ${liga.nome}` : ""}</h2>
           <Link href="/ranking" className="text-sm text-destaque">
             Ver tudo
           </Link>

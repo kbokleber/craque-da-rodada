@@ -1,8 +1,9 @@
 import Link from "next/link";
 
 const ABAS = [
-  { href: "/admin", rotulo: "Liga" },
-  { href: "/admin/membros", rotulo: "Membros" },
+  { href: "/admin/ligas", rotulo: "Ligas" },
+  { href: "/admin/membros", rotulo: "Pessoas" },
+  { href: "/admin", rotulo: "Jogo" },
   { href: "/admin/rodadas", rotulo: "Rodadas" },
   { href: "/admin/jogadores", rotulo: "Jogadores" },
   { href: "/admin/scouts", rotulo: "Scouts" },

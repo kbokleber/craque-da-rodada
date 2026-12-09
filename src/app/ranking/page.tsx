@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
+import { minhasLigas } from "@/lib/dados";
 import { moeda, pontos } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
@@ -21,6 +22,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
   const sp = await searchParams;
   const rodadaSel = typeof sp.rodada === "string" ? Number(sp.rodada) : null;
 
+  const ligas = await minhasLigas(supabase);
+  const ligaSel = ligas.find((l) => String(l.id) === sp.liga) ?? ligas[0];
+  if (!ligaSel) return <p className="cartao mt-6 text-center">Você ainda não está em nenhuma liga.</p>;
+  const { data: membros } = await supabase
+    .from("ranking_liga")
+    .select("usuario_id")
+    .eq("liga_id", ligaSel.id);
+  const idsLiga = (membros ?? []).map((m) => m.usuario_id as string);
+  const link = (q: Record<string, string | number>) =>
+    `/ranking?${new URLSearchParams(Object.entries({ liga: ligaSel.id, ...q }).map(([k, v]) => [k, String(v)]))}`;
+
   const { data: rodadas } = await supabase
     .from("rodadas")
     .select("numero")
@@ -33,6 +45,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
       .from("escalacoes")
       .select("usuario_id, pontos, formacao, perfis(nome, nome_time, camisa)")
       .eq("rodada", rodadaSel)
+      .in("usuario_id", idsLiga)
       .order("pontos", { ascending: false, nullsFirst: false });
     linhas = (data ?? []).map((e) => {
       const p = e.perfis as unknown as { nome: string; nome_time: string; camisa: TipoCamisa } | null;
@@ -46,8 +59,9 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
     });
   } else {
     const { data } = await supabase
-      .from("ranking_geral")
+      .from("ranking_liga")
       .select("usuario_id, nome, nome_time, camisa, pontos, patrimonio, rodadas_jogadas")
+      .eq("liga_id", ligaSel.id)
       .order("pontos", { ascending: false });
     linhas = (data ?? []).map((r) => ({
       id: r.usuario_id,
@@ -61,12 +75,22 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
   return (
     <div>
       <h1 className="titulo">Classificação</h1>
+      {ligas.length > 1 && (
+        <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+          {ligas.map((l) => (
+            <Aba key={l.id} href={`/ranking?liga=${l.id}`} ativa={l.id === ligaSel.id}>
+              🏆 {l.nome}
+            </Aba>
+          ))}
+        </div>
+      )}
+      {ligas.length === 1 && <p className="mb-3 text-sm opacity-70">{ligaSel.nome}</p>}
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-        <Aba href="/ranking" ativa={!rodadaSel}>
+        <Aba href={link({})} ativa={!rodadaSel}>
           Geral
         </Aba>
         {(rodadas ?? []).map((r) => (
-          <Aba key={r.numero} href={`/ranking?rodada=${r.numero}`} ativa={rodadaSel === r.numero}>
+          <Aba key={r.numero} href={link({ rodada: r.numero })} ativa={rodadaSel === r.numero}>
             R{r.numero}
           </Aba>
         ))}

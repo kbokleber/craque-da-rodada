@@ -21,35 +21,9 @@ async function Conteudo() {
   return (
     <div className="space-y-6">
       <section className="cartao">
-        <h2 className="mb-3 font-bold">Liga e inscrição</h2>
+        <h2 className="mb-1 font-bold">Configurações do jogo</h2>
+        <p className="mb-3 text-xs opacity-70">Valem para todas as ligas. Taxa, Pix e convite ficam em Admin → Ligas.</p>
         <FormAcao acao={salvarConfiguracao} botao="Salvar configuração">
-          <label className="block text-sm">
-            Nome da liga
-            <input name="nome_liga" defaultValue={config?.nome_liga} className="campo mt-1" />
-          </label>
-          <label className="block text-sm">
-            Taxa de inscrição (R$). Use 0 para liga gratuita.
-            <input
-              name="taxa_inscricao"
-              inputMode="decimal"
-              defaultValue={String(config?.taxa_inscricao ?? 0)}
-              className="campo mt-1"
-            />
-          </label>
-          <label className="block text-sm">
-            Chave Pix para pagamento
-            <input name="chave_pix" defaultValue={config?.chave_pix} className="campo mt-1" />
-          </label>
-          <label className="block text-sm">
-            Instruções (aparece para quem ainda não pagou)
-            <textarea
-              name="instrucoes_pagamento"
-              defaultValue={config?.instrucoes_pagamento}
-              rows={3}
-              className="campo mt-1"
-              placeholder="Ex.: mande o comprovante no grupo do WhatsApp"
-            />
-          </label>
           <label className="block text-sm">
             Patrimônio inicial de cada time (F$)
             <input

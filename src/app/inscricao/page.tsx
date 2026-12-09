@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { exigirCadastrado } from "@/lib/sessao";
 import { BotaoSair } from "@/components/BotaoSair";
 import { Carregando } from "@/components/Carregando";
+import type { Liga } from "@/lib/dados";
 
 export default function InscricaoPage() {
   return (
@@ -13,37 +14,46 @@ export default function InscricaoPage() {
 }
 
 async function Conteudo() {
-  const { config, liberado } = await exigirCadastrado();
+  const { supabase, perfil, liberado } = await exigirCadastrado();
   if (liberado) redirect("/");
 
-  const valor = Number(config?.taxa_inscricao ?? 0).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
+  const { data } = await supabase
+    .from("liga_membros")
+    .select("inscricao_paga, ligas(id, nome, taxa_inscricao, chave_pix, instrucoes_pagamento)")
+    .eq("usuario_id", perfil.id);
+  const pendentes = (data ?? [])
+    .filter((m) => !m.inscricao_paga)
+    .map((m) => m.ligas as unknown as Liga)
+    .filter(Boolean);
 
   return (
     <div className="mt-6 space-y-4">
       <div className="text-center">
         <div className="text-5xl">🎟️</div>
-        <h1 className="mt-2 text-2xl font-bold">Falta pouco para entrar na liga</h1>
-        <p className="mt-1 text-sm opacity-80">{config?.nome_liga}</p>
+        <h1 className="mt-2 text-2xl font-bold">Falta pouco para entrar</h1>
+        <p className="mt-1 text-sm opacity-80">
+          Faça o Pix da inscrição e aguarde o admin conferir. Assim que ele liberar, o app abre para você.
+        </p>
       </div>
 
-      <div className="cartao space-y-3">
-        <p>
-          A inscrição custa <strong className="text-destaque">{valor}</strong>. Faça o Pix e aguarde o admin
-          conferir. Assim que ele liberar, o app abre para você.
-        </p>
-        {config?.chave_pix && (
-          <div>
-            <p className="text-sm opacity-70">Chave Pix</p>
-            <p className="select-all break-all rounded-xl bg-black/30 p-3 font-mono">{config.chave_pix}</p>
-          </div>
-        )}
-        {config?.instrucoes_pagamento && (
-          <p className="whitespace-pre-line text-sm opacity-80">{config.instrucoes_pagamento}</p>
-        )}
-      </div>
+      {pendentes.map((l) => (
+        <div key={l.id} className="cartao space-y-3">
+          <h2 className="font-bold">{l.nome}</h2>
+          <p>
+            Inscrição:{" "}
+            <strong className="text-destaque">
+              {Number(l.taxa_inscricao).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+            </strong>
+          </p>
+          {l.chave_pix && (
+            <div>
+              <p className="text-sm opacity-70">Chave Pix</p>
+              <p className="select-all break-all rounded-xl bg-black/30 p-3 font-mono">{l.chave_pix}</p>
+            </div>
+          )}
+          {l.instrucoes_pagamento && <p className="whitespace-pre-line text-sm opacity-80">{l.instrucoes_pagamento}</p>}
+        </div>
+      ))}
 
       <a href="/inscricao" className="botao-sec w-full">
         Já paguei, verificar de novo

@@ -76,3 +76,23 @@ export async function partidasDaRodada(supabase: SupabaseClient, rodada: number)
     .order("data_hora");
   return (data ?? []) as unknown as Partida[];
 }
+
+export type Liga = {
+  id: number;
+  nome: string;
+  codigo_convite: string;
+  taxa_inscricao: number;
+  chave_pix: string;
+  instrucoes_pagamento: string;
+};
+
+/** Ligas que o usuário pode ver (as dele liberadas, ou todas se admin). */
+export async function minhasLigas(supabase: SupabaseClient) {
+  const { data: ids } = await supabase.rpc("minhas_ligas");
+  const lista = ((ids ?? []) as (number | { minhas_ligas: number })[]).map((x) =>
+    typeof x === "number" ? x : x.minhas_ligas,
+  );
+  if (lista.length === 0) return [] as { id: number; nome: string }[];
+  const { data } = await supabase.from("ligas").select("id, nome").in("id", lista).order("id");
+  return (data ?? []) as { id: number; nome: string }[];
+}

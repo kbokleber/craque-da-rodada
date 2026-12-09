@@ -19,7 +19,7 @@ export async function Navegacao() {
     { href: "/escalar", rotulo: "Escalar", icone: "📋" },
     { href: "/ranking", rotulo: "Ranking", icone: "🏆" },
     { href: "/perfil", rotulo: "Meu time", icone: "👤" },
-    ...(perfil.is_admin ? [{ href: "/admin", rotulo: "Admin", icone: "⚙️" }] : []),
+    ...(perfil.is_admin ? [{ href: "/admin/ligas", rotulo: "Admin", icone: "⚙️" }] : []),
   ];
 
   return (

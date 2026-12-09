@@ -17,17 +17,12 @@ function num(v: FormDataEntryValue | null) {
 
 export async function salvarConfiguracao(_: Resultado, form: FormData): Promise<Resultado> {
   const { supabase } = await exigirAdmin();
-  const taxa = num(form.get("taxa_inscricao"));
   const patrimonio = num(form.get("patrimonio_inicial"));
-  if (!(taxa >= 0) || !(patrimonio > 0)) return erro("Confira os valores.");
+  if (!(patrimonio > 0)) return erro("Confira os valores.");
 
   const { error } = await supabase
     .from("configuracao")
     .update({
-      nome_liga: String(form.get("nome_liga") ?? "").trim() || "Craque da Rodada",
-      taxa_inscricao: taxa,
-      chave_pix: String(form.get("chave_pix") ?? "").trim(),
-      instrucoes_pagamento: String(form.get("instrucoes_pagamento") ?? "").trim(),
       patrimonio_inicial: patrimonio,
       af_limite_diario: Math.max(0, Math.min(100, Math.round(num(form.get("af_limite_diario")) || 0))),
       preco_inicial: Math.max(1, num(form.get("preco_inicial")) || 5),
@@ -64,20 +59,71 @@ export async function salvarRegras(_: Resultado, form: FormData): Promise<Result
 
 // ---------------------------------------------------------------- Membros
 
-export async function gerarNovoConvite() {
-  const { supabase } = await exigirAdmin();
-  await supabase.rpc("gerar_novo_convite");
-  revalidatePath("/admin/membros");
+// ---------------------------------------------------------------- Ligas
+
+function dadosLiga(form: FormData) {
+  const taxa = num(form.get("taxa_inscricao"));
+  return {
+    nome: String(form.get("nome") ?? "").trim().slice(0, 60),
+    taxa_inscricao: taxa >= 0 ? taxa : NaN,
+    chave_pix: String(form.get("chave_pix") ?? "").trim(),
+    instrucoes_pagamento: String(form.get("instrucoes_pagamento") ?? "").trim(),
+  };
 }
 
-export async function marcarPagamento(usuarioId: string, pago: boolean) {
+export async function criarLiga(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const dados = dadosLiga(form);
+  if (!dados.nome || Number.isNaN(dados.taxa_inscricao)) return erro("Dê um nome e confira a taxa.");
+  const { error } = await supabase.from("ligas").insert(dados);
+  if (error) return erro(error.message);
+  revalidatePath("/admin/ligas");
+  return ok(`Liga "${dados.nome}" criada. Abra ela abaixo para pegar o link de convite.`);
+}
+
+export async function salvarLiga(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const id = num(form.get("id"));
+  const dados = dadosLiga(form);
+  if (!dados.nome || Number.isNaN(dados.taxa_inscricao)) return erro("Dê um nome e confira a taxa.");
+  const { error } = await supabase.from("ligas").update(dados).eq("id", id);
+  if (error) return erro(error.message);
+  revalidatePath("/", "layout");
+  return ok("Liga salva.");
+}
+
+export async function excluirLiga(ligaId: number): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const { error } = await supabase.from("ligas").delete().eq("id", ligaId);
+  if (error) return erro(error.message);
+  revalidatePath("/admin/ligas");
+  return ok("Liga excluída. Os times das pessoas continuam.");
+}
+
+export async function gerarNovoConvite(ligaId: number) {
+  const { supabase } = await exigirAdmin();
+  await supabase.rpc("gerar_novo_convite", { p_liga: ligaId });
+  revalidatePath(`/admin/ligas/${ligaId}`);
+}
+
+export async function marcarPagamento(ligaId: number, usuarioId: string, pago: boolean) {
   const { supabase } = await exigirAdmin();
   await supabase
-    .from("perfis")
+    .from("liga_membros")
     .update({ inscricao_paga: pago, inscricao_paga_em: pago ? new Date().toISOString() : null })
-    .eq("id", usuarioId);
-  revalidatePath("/admin/membros");
+    .eq("liga_id", ligaId)
+    .eq("usuario_id", usuarioId);
+  revalidatePath(`/admin/ligas/${ligaId}`);
+  revalidatePath("/admin/ligas");
 }
+
+export async function removerDaLiga(ligaId: number, usuarioId: string) {
+  const { supabase } = await exigirAdmin();
+  await supabase.from("liga_membros").delete().eq("liga_id", ligaId).eq("usuario_id", usuarioId);
+  revalidatePath(`/admin/ligas/${ligaId}`);
+}
+
+// ---------------------------------------------------------------- Membros
 
 export async function definirAdmin(usuarioId: string, admin: boolean) {
   const { supabase, perfil } = await exigirAdmin();

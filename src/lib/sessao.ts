@@ -26,7 +26,9 @@ export async function exigirCadastrado({ permitirSemTime = false } = {}) {
   if (!perfil.nome_time && !permitirSemTime) redirect("/cadastro");
 
   const config = await carregarConfiguracao(supabase);
-  const liberado = perfil.is_admin || perfil.inscricao_paga || Number(config?.taxa_inscricao ?? 0) === 0;
+  // liberado = admin ou inscrição liberada em pelo menos uma liga
+  const { data: membro } = await supabase.rpc("eh_membro");
+  const liberado = perfil.is_admin || membro === true;
 
   return { supabase, user, perfil, config, liberado };
 }
