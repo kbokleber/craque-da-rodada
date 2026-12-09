@@ -32,7 +32,8 @@ A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
 3. Em **Authentication > URL Configuration**, coloque a URL do site em *Site URL* e `https://SEU-DOMINIO/auth/callback`
    em *Redirect URLs*.
 4. Copie `.env.example` para `.env.local` e preencha:
-   - `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings > API)
+   - `SITE_URL` (endereço público, ex.: `https://craquerodada.kbosolucoes.com.br`)
+   - `SUPABASE_URL` e `SUPABASE_ANON_KEY` (Project Settings > API)
    - `SUPABASE_SERVICE_ROLE_KEY` (só no servidor)
    - `FOOTBALL_DATA_TOKEN` (cadastro gratuito em football-data.org)
    - `CRON_SECRET` (qualquer texto longo e aleatório)
@@ -40,9 +41,24 @@ A primeira pessoa que entrar pelo link de convite vira admin automaticamente.
 6. Abra `/admin/membros` depois de entrar pela primeira vez para pegar o link de convite. Antes disso, pegue o código
    com `select codigo_convite from configuracao;` e acesse `/convite/<codigo>`.
 
+### Publicar no Coolify (Docker)
+
+1. **DNS:** crie um registro `A` para `craquerodada.kbosolucoes.com.br` apontando para o IP da VPS.
+2. **Coolify:** *New Resource > Public Repository* (ou GitHub App) com `https://github.com/kbokleber/craque-da-rodada`,
+   branch `main`, build pack **Dockerfile**, porta **3000**.
+3. **Domínio:** em *Domains*, `https://craquerodada.kbosolucoes.com.br` (o Coolify gera o HTTPS).
+4. **Variáveis de ambiente:** as do `.env.example`. Nenhuma precisa estar disponível no build.
+5. **Scheduled Tasks:** comando `node scripts/sincronizar.mjs`, por exemplo `0 6 * * *` (todo dia às 6h) e
+   `*/5 * * * 6,0` (a cada 5 minutos no fim de semana, para os placares).
+6. Ative o *auto deploy*: cada envio para a `main` publica sozinho.
+
+**E-mail do login:** o envio padrão do Supabase tem limite bem baixo de e-mails por hora. Para o grupo todo entrar sem
+travar, configure um SMTP próprio em *Authentication > Emails > SMTP Settings* (por exemplo, o e-mail do domínio
+kbosolucoes ou um serviço como o Resend).
+
 ### Atualização automática do calendário
 
-Agende uma chamada a `GET /api/sincronizar` com o cabeçalho `Authorization: Bearer <CRON_SECRET>` (uma vez por dia
+Fora do Coolify, agende uma chamada a `GET /api/sincronizar` com o cabeçalho `Authorization: Bearer <CRON_SECRET>` (uma vez por dia
 basta, e a cada poucos minutos em dia de jogo se quiser placar ao vivo). O admin também tem o botão **Sincronizar
 calendário agora**.
 

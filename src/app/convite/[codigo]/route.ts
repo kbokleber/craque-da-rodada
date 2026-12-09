@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { urlSite } from "@/lib/site";
 
 
 /** Link de convite compartilhado no grupo: /convite/<codigo> */
 export async function GET(request: NextRequest, ctx: RouteContext<"/convite/[codigo]">) {
   const { codigo } = await ctx.params;
-  const { origin } = request.nextUrl;
+  const origin = urlSite(request);
   const supabase = await createClient();
 
   const { data: valido } = await supabase.rpc("convite_valido", { p_codigo: codigo });
