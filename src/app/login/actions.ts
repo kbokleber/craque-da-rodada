@@ -17,7 +17,16 @@ export async function enviarLink(_: EstadoLogin, form: FormData): Promise<Estado
     email,
     options: { emailRedirectTo: `${origem}/auth/callback` },
   });
-  if (error) return { ok: false, mensagem: "Não deu para enviar o link. Tente de novo em instantes." };
+  if (error) {
+    console.error("[login] falha ao enviar link:", error.status, error.code, error.message);
+    const limite = error.status === 429 || /rate limit/i.test(error.message);
+    return {
+      ok: false,
+      mensagem: limite
+        ? "Muitos pedidos de link em pouco tempo. Espere alguns minutos e tente de novo."
+        : "Não deu para enviar o link. Tente de novo em instantes.",
+    };
+  }
 
   return { ok: true, mensagem: `Enviamos um link de acesso para ${email}. Abra no celular.` };
 }
