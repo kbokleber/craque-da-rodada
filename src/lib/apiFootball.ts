@@ -57,7 +57,16 @@ export async function chamar<T>(db: SupabaseClient, caminho: string, params: Rec
 
   // a API devolve erros (chave inválida, temporada fora do plano...) com status 200
   const erros = json.errors && typeof json.errors === "object" ? Object.values(json.errors as object) : [];
-  if (erros.length) throw new ErroApi(`API-Football: ${erros.join(" ")}`);
+  if (erros.length) {
+    const msg = erros.join(" ");
+    if (/do not have access to this season/i.test(msg)) {
+      throw new ErroApi(
+        `O plano grátis da API-Football não libera a temporada ${params.season ?? "pedida"} (só 2022 a 2024). ` +
+          "Para testar com scouts reais, apague os dados de teste e prepare a reprise com a temporada 2024.",
+      );
+    }
+    throw new ErroApi(`API-Football: ${msg}`);
+  }
   return json.response;
 }
 
