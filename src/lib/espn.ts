@@ -5,7 +5,9 @@ import type { Posicao } from "@/lib/futebol";
 
 // ESPN (site.api.espn.com): gratuita, sem chave e sem limite diário conhecido.
 // Não é uma API oficial, então tudo aqui é defensivo: se algo mudar, cai na API-Football.
-const API = "https://site.api.espn.com/apis/site/v2/sports/soccer/bra.1";
+// O host "site.api" bloqueia (403) IPs de servidores; o "site.web.api" responde igual e libera.
+const HOSTS = ["https://site.web.api.espn.com", "https://site.api.espn.com"];
+const BASE = "/apis/site/v2/sports/soccer/bra.1";
 
 export class ErroEspn extends Error {}
 
@@ -50,15 +52,17 @@ const FORA_DA_RODADA = ["STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_ABANDONED
 
 async function get<T>(caminho: string): Promise<T> {
   let ultimo: unknown;
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      const resp = await fetch(`${API}${caminho}`, { cache: "no-store", headers: { accept: "application/json" } });
-      if (!resp.ok) throw new ErroEspn(`ESPN respondeu ${resp.status} em ${caminho.split("?")[0]}.`);
-      return (await resp.json()) as T;
-    } catch (e) {
-      ultimo = e;
-      await new Promise((r) => setTimeout(r, 500 * (tentativa + 1)));
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    for (const host of HOSTS) {
+      try {
+        const resp = await fetch(`${host}${BASE}${caminho}`, { cache: "no-store", headers: { accept: "application/json" } });
+        if (!resp.ok) throw new ErroEspn(`ESPN respondeu ${resp.status} em ${caminho.split("?")[0]}.`);
+        return (await resp.json()) as T;
+      } catch (e) {
+        ultimo = e;
+      }
     }
+    await new Promise((r) => setTimeout(r, 800));
   }
   throw ultimo instanceof ErroEspn ? ultimo : new ErroEspn(`Não consegui falar com a ESPN: ${(ultimo as Error)?.message}`);
 }
