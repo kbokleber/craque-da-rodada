@@ -63,14 +63,17 @@ export async function chamar<T>(db: SupabaseClient, caminho: string, params: Rec
 
 async function contexto() {
   const db = createAdminClient();
-  const { data: config } = await db
-    .from("configuracao")
-    .select("temporada, temporada_teste, modo_teste, af_liga, preco_inicial")
-    .eq("id", 1)
-    .single();
+  // select("*") para não quebrar se alguma coluna nova ainda não foi criada no banco
+  const { data: config, error } = await db.from("configuracao").select("*").eq("id", 1).single();
+  if (error || !config) throw new ErroApi(`Não consegui ler a configuração do jogo: ${error?.message ?? "vazia"}`);
   // no modo de teste pode-se reprisar outra temporada (o plano grátis só libera temporadas antigas)
-  const temporada = (config!.modo_teste && config!.temporada_teste) || config!.temporada;
-  return { db, temporada: temporada as number, liga: config!.af_liga as number, preco: Number(config!.preco_inicial) };
+  const temporada = (config.modo_teste && config.temporada_teste) || config.temporada || new Date().getFullYear();
+  return {
+    db,
+    temporada: Number(temporada),
+    liga: Number(config.af_liga ?? 71),
+    preco: Number(config.preco_inicial ?? 5),
+  };
 }
 
 /** Liga os times da API aos nossos clubes (pelo id já salvo ou pelo nome). Cria o clube se não achar. */
