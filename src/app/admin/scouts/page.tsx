@@ -87,10 +87,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
         <div className="cartao">
           <p className="mb-2 text-xs opacity-70">
             Os scouts chegam sozinhos depois dos jogos, e a rodada é pontuada sozinha quando todos terminam. Este botão
-            só força a busca agora (2 consultas). Corrigir à mão abaixo é opcional.
+            só força a busca agora (ESPN, grátis). Corrigir à mão abaixo é opcional.
           </p>
           <BotaoAcao acao={buscarScoutsApi.bind(null, rodada)} className="botao w-full">
-            Buscar scouts da rodada {rodada} na API
+            Buscar scouts da rodada {rodada} agora
           </BotaoAcao>
         </div>
       )}

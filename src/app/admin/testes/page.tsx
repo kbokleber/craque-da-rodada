@@ -52,16 +52,15 @@ async function Conteudo() {
           <section className="cartao">
             <h2 className="mb-1 font-bold">Reprise do Brasileirão</h2>
             <p className="mb-3 text-xs opacity-70">
-              Usa clubes, jogos e placares reais das rodadas escolhidas. O plano grátis da API-Football só libera
-              temporadas de 2022 a 2024: com <strong>2024</strong> vêm jogadores e scouts reais (gasta cerca de 50
-              consultas no dia). Com {config?.temporada}, os placares são reais, mas jogadores e scouts são sorteados. O
-              calendário real volta quando você apagar os dados de teste.
+              Usa clubes, jogos, placares, jogadores e scouts reais das rodadas escolhidas (jogos do football-data,
+              elencos e scouts da ESPN, tudo grátis). Ao simular cada rodada, os scouts reais daquela rodada são
+              carregados e pontuados. O calendário real volta quando você apagar os dados de teste.
             </p>
             <FormAcao acao={testeReprise} botao="Preparar reprise">
               <div className="flex gap-2">
                 <label className="block flex-1 text-sm">
                   Temporada
-                  <input name="temporada" type="number" min={2022} max={2030} defaultValue={2024} className="campo mt-1" />
+                  <input name="temporada" type="number" min={2022} max={2030} defaultValue={config?.temporada ?? 2026} className="campo mt-1" />
                 </label>
                 <label className="block flex-1 text-sm">
                   Da rodada

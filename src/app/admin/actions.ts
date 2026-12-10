@@ -275,17 +275,17 @@ export async function salvarScouts(_: Resultado, form: FormData): Promise<Result
   return ok(`Scouts de ${salvar.length} jogador(es) salvos.`);
 }
 
-// ---------------------------------------------------------------- API-Football
+// ---------------------------------------------------------------- Fontes de dados (ESPN, API-Football)
 
 export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
   await exigirAdmin();
   try {
-    const { buscarScoutsRodada } = await import("@/lib/apiFootball");
+    const { buscarScoutsRodada } = await import("@/lib/fontes");
     const r = await buscarScoutsRodada(rodada);
     revalidatePath("/admin/scouts");
     if (r.jogos === 0) return ok("Nenhum jogo desta rodada terminou ainda.");
     return ok(
-      `Scouts de ${r.jogadores} jogadores em ${r.jogos} jogo(s).` +
+      `Scouts de ${r.jogadores} jogadores em ${r.jogos} jogo(s) (fonte: ${r.fonte}).` +
         (r.pendentes ? ` ${r.pendentes} jogo(s) ainda não terminaram.` : ""),
     );
   } catch (e) {
@@ -296,11 +296,11 @@ export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
 export async function importarElencosApi(): Promise<Resultado> {
   await exigirAdmin();
   try {
-    const { importarElencos } = await import("@/lib/apiFootball");
+    const { importarElencos } = await import("@/lib/fontes");
     const r = await importarElencos();
     revalidatePath("/admin/jogadores");
     return ok(
-      `${r.jogadores} jogadores de ${r.clubes} clube(s) importados. Laterais entram como zagueiros: ajuste a posição deles.`,
+      `${r.jogadores} jogadores de ${r.clubes} clube(s) importados (fonte: ${r.fonte}). Confira as posições: lateral e zagueiro às vezes se confundem.`,
     );
   } catch (e) {
     return erro(`${(e as Error).message} O que já foi importado ficou salvo; rode de novo para continuar.`);

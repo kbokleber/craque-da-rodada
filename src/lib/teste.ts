@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarJogosTemporada, salvarClubes } from "@/lib/sincronizar";
-import { buscarScoutsRodada, importarElencos, jogosDaTemporada, mapearClubes } from "@/lib/apiFootball";
+import { jogosDaTemporada, mapearClubes } from "@/lib/apiFootball";
+import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
 
 /**
  * Reprise: carrega rodadas reais já disputadas (clubes, jogos e placares do football-data.org)
@@ -20,7 +21,7 @@ export async function prepararReprise(supabase: SupabaseClient, de: number, ate:
     const temporada = temporadaPedida || atual;
     await db.from("configuracao").update({ temporada_teste: temporada }).eq("id", 1);
 
-    // temporada atual: jogos do football-data (grátis); antigas: tudo da API-Football (elencos e scouts reais)
+    // temporada atual: jogos do football-data (grátis); antigas: jogos da API-Football (plano grátis: 2022 a 2024)
     let partidas: Record<string, unknown>[] = [];
     let clubes = 0;
     if (temporada === atual) {
@@ -62,7 +63,7 @@ export async function prepararReprise(supabase: SupabaseClient, de: number, ate:
       .upsert(partidas.map((p) => ({ ...p, status: "SCHEDULED", gols_mandante: null, gols_visitante: null })));
     if (e1) throw new Error(e1.message);
 
-    // elencos: reais pela API-Football se o plano permitir a temporada; senão, fictícios
+    // elencos reais (ESPN, ou API-Football de reserva); clube que ficar sem elenco ganha um fictício
     let elencos = "reais";
     try {
       await importarElencos();
@@ -99,7 +100,7 @@ export async function simularProximaRodada(supabase: SupabaseClient) {
     .select("id", { count: "exact", head: true })
     .eq("rodada", rodada.numero)
     .not("real_mandante", "is", null);
-  if (count && process.env.API_FOOTBALL_KEY) {
+  if (count) {
     try {
       await db.from("rodadas").update({ status: "fechada" }).eq("numero", rodada.numero);
       const r = await buscarScoutsRodada(rodada.numero);

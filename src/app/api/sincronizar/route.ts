@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sincronizarCalendario } from "@/lib/sincronizar";
-import { buscarScoutsRodada } from "@/lib/apiFootball";
+import { buscarScoutsRodada } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
  *   /api/sincronizar           → calendário e placares (football-data.org, grátis)
- *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (API-Football, 2 consultas)
+ *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (ESPN grátis; API-Football de reserva)
  *                                e pontua a rodada sozinho quando todos os jogos terminaram
  */
 export async function GET(request: NextRequest) {

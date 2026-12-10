@@ -36,11 +36,11 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
       <section className="cartao">
         <h2 className="mb-1 font-bold">Importar elencos da API</h2>
         <p className="mb-3 text-xs opacity-70">
-          Busca jogadores e técnicos dos 20 clubes na API-Football (cerca de 41 consultas, uma vez por temporada). Se o
-          limite do dia acabar no meio, rode de novo no dia seguinte que ele continua de onde parou. A API não separa
-          lateral de zagueiro: todos entram como zagueiros e você ajusta abaixo.
+          Busca os elencos atuais dos 20 clubes na ESPN (grátis). Laterais são reconhecidos pelo último jogo de cada time.
+          A ESPN não informa técnico: cada clube ganha um &quot;Técnico do clube&quot;, que pontua pelo resultado. Pode rodar
+          de novo quando quiser para trazer contratações; preços e posições ajustados não são alterados.
         </p>
-        <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar elencos? Usa cerca de 41 consultas do dia.">
+        <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar os elencos da ESPN?">
           Importar elencos
         </BotaoAcao>
       </section>

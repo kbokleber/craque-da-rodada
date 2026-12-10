@@ -1,0 +1,449 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Posicao } from "@/lib/futebol";
+
+// ESPN (site.api.espn.com): gratuita, sem chave e sem limite diário conhecido.
+// Não é uma API oficial, então tudo aqui é defensivo: se algo mudar, cai na API-Football.
+const API = "https://site.api.espn.com/apis/site/v2/sports/soccer/bra.1";
+
+export class ErroEspn extends Error {}
+
+type TimeEspn = {
+  id: string;
+  abbreviation?: string;
+  displayName?: string;
+  shortDisplayName?: string;
+  name?: string;
+  location?: string;
+  logos?: { href: string }[];
+};
+
+type Evento = {
+  id: string;
+  date: string;
+  competitions: {
+    status: { type: { name: string; completed: boolean; state: string } };
+    competitors: { homeAway: "home" | "away"; score?: string; team: TimeEspn }[];
+  }[];
+};
+
+type Estatistica = { name: string; value: number };
+type Lance = { clock?: { displayValue?: string }; substitution?: boolean; redCard?: boolean };
+type Atleta = {
+  starter: boolean;
+  subbedIn?: boolean;
+  subbedOut?: boolean;
+  athlete: { id: string; displayName: string };
+  position?: { abbreviation?: string; name?: string };
+  stats?: Estatistica[];
+  plays?: Lance[];
+};
+type Resumo = {
+  rosters?: { homeAway: "home" | "away"; team: { id: string }; roster: Atleta[] }[];
+  keyEvents?: { type: { text: string }; team?: { id: string }; participants?: { athlete: { id: string } }[] }[];
+  header?: { competitions?: { status?: { type?: { completed?: boolean } } }[] };
+};
+
+// status em que o jogo não acontece nesta rodada (adiado, cancelado...) e não segura a pontuação
+const FORA_DA_RODADA = ["STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_ABANDONED", "STATUS_FORFEIT", "STATUS_SUSPENDED"];
+
+async function get<T>(caminho: string): Promise<T> {
+  let ultimo: unknown;
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    try {
+      const resp = await fetch(`${API}${caminho}`, { cache: "no-store", headers: { accept: "application/json" } });
+      if (!resp.ok) throw new ErroEspn(`ESPN respondeu ${resp.status} em ${caminho.split("?")[0]}.`);
+      return (await resp.json()) as T;
+    } catch (e) {
+      ultimo = e;
+      await new Promise((r) => setTimeout(r, 500 * (tentativa + 1)));
+    }
+  }
+  throw ultimo instanceof ErroEspn ? ultimo : new ErroEspn(`Não consegui falar com a ESPN: ${(ultimo as Error)?.message}`);
+}
+
+async function contexto() {
+  const db = createAdminClient();
+  const { data: config, error } = await db.from("configuracao").select("*").eq("id", 1).single();
+  if (error || !config) throw new ErroEspn(`Não consegui ler a configuração do jogo: ${error?.message ?? "vazia"}`);
+  const temporada = (config.modo_teste && config.temporada_teste) || config.temporada || new Date().getFullYear();
+  return { db, temporada: Number(temporada), preco: Number(config.preco_inicial ?? 5) };
+}
+
+// ------------------------------------------------------------------ clubes
+
+function normalizar(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+// palavras que não ajudam a identificar o clube
+const GENERICAS = new Set(["fc", "ec", "sc", "se", "cr", "ca", "cf", "ac", "rb", "clube", "esporte", "futebol", "de", "da", "do", "regatas", "sport", "club", "fbpa"]);
+function palavras(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((p) => p.length > 1 && !GENERICAS.has(p));
+}
+
+type Clube = { id: number; nome: string; sigla: string; espn_id: number | null };
+
+function parecido(c: Clube, t: TimeEspn) {
+  const nomes = [t.displayName, t.shortDisplayName, t.name, t.location].filter(Boolean) as string[];
+  if (nomes.some((n) => normalizar(n) === normalizar(c.nome))) return 3;
+  const nossas = palavras(c.nome);
+  if (nossas.length && nomes.some((n) => nossas.every((p) => palavras(n).includes(p)))) return 2;
+  if (t.abbreviation && t.abbreviation.toUpperCase() === c.sigla.toUpperCase()) return 1;
+  return 0;
+}
+
+/**
+ * Liga nossos clubes aos times da ESPN: pelo id já salvo, depois pelo nome, depois pela sigla.
+ * Quem sobrar é descoberto pelos jogos (o adversário de um clube já ligado, no mesmo horário).
+ */
+async function mapearClubes(db: SupabaseClient, eventos: Evento[]) {
+  const { data, error } = await db.from("clubes").select("id, nome, sigla, espn_id").eq("teste", false);
+  if (error) {
+    throw new ErroEspn(
+      /espn_id/.test(error.message) ? "Falta rodar a migração 0013_espn.sql no Supabase." : error.message,
+    );
+  }
+  const clubes = (data ?? []) as Clube[];
+  const times = new Map<string, TimeEspn>();
+  for (const e of eventos) for (const c of e.competitions[0]?.competitors ?? []) times.set(c.team.id, c.team);
+
+  const porEspn = new Map<number, number>(); // id ESPN → nosso clube
+  for (const c of clubes) if (c.espn_id) porEspn.set(c.espn_id, c.id);
+  const livres = () => clubes.filter((c) => ![...porEspn.values()].includes(c.id));
+
+  for (let nivel = 3; nivel >= 1; nivel--) {
+    for (const t of times.values()) {
+      if (porEspn.has(Number(t.id))) continue;
+      const candidatos = livres().filter((c) => parecido(c, t) === nivel);
+      if (candidatos.length === 1) porEspn.set(Number(t.id), candidatos[0].id);
+    }
+  }
+
+  // pelos jogos: se um lado já está ligado, o outro é o adversário no mesmo jogo do nosso calendário
+  const { data: partidas } = await db.from("partidas").select("mandante_id, visitante_id, data_hora");
+  for (let volta = 0; volta < 3; volta++) {
+    for (const e of eventos) {
+      const comp = e.competitions[0];
+      const casa = comp?.competitors.find((c) => c.homeAway === "home")?.team;
+      const fora = comp?.competitors.find((c) => c.homeAway === "away")?.team;
+      if (!casa || !fora) continue;
+      const mc = porEspn.get(Number(casa.id));
+      const mf = porEspn.get(Number(fora.id));
+      if ((mc && mf) || (!mc && !mf)) continue;
+      const quando = new Date(e.date).getTime();
+      const jogo = (partidas ?? []).find(
+        (p) =>
+          p.data_hora &&
+          Math.abs(new Date(p.data_hora).getTime() - quando) < 6 * 3600_000 &&
+          (mc ? p.mandante_id === mc : p.visitante_id === mf),
+      );
+      if (!jogo) continue;
+      const outro = mc ? jogo.visitante_id : jogo.mandante_id;
+      if (outro && livres().some((c) => c.id === outro)) porEspn.set(Number(mc ? fora.id : casa.id), outro);
+    }
+  }
+
+  for (const [espn, id] of porEspn) {
+    const clube = clubes.find((c) => c.id === id);
+    if (clube && clube.espn_id !== espn) {
+      // solta o id de quem estiver com ele (ex.: clube rebaixado) antes de gravar
+      await db.from("clubes").update({ espn_id: null }).eq("espn_id", espn).neq("id", id);
+      await db.from("clubes").update({ espn_id: espn }).eq("id", id);
+    }
+  }
+  return porEspn;
+}
+
+/** Todos os jogos da temporada na ESPN (1 consulta). */
+async function jogosDaTemporada(temporada: number) {
+  const r = await get<{ events?: Evento[] }>(`/scoreboard?dates=${temporada}&limit=500`);
+  if (!r.events?.length) throw new ErroEspn(`A ESPN não tem jogos do Brasileirão ${temporada}.`);
+  return r.events;
+}
+
+// ------------------------------------------------------------------ posições e minutos
+
+function posicaoEmCampo(abrev?: string, nome?: string): Posicao | null {
+  const a = (abrev ?? "").toUpperCase();
+  const n = (nome ?? "").toLowerCase();
+  if (!a || a === "SUB") return null;
+  if (a === "G" || n.includes("goalkeeper")) return "GOL";
+  if (/^(LB|RB|LWB|RWB)/.test(a) || n.includes("back")) return "LAT";
+  if (a.startsWith("CD") || a === "D" || n.includes("defender")) return "ZAG";
+  if (/(^|-)(F|CF|LF|RF|ST)(-|$)/.test(a) || n.includes("forward") || n.includes("striker")) return "ATA";
+  return "MEI";
+}
+
+const POSICAO_ELENCO: Record<string, Posicao> = { G: "GOL", D: "ZAG", M: "MEI", F: "ATA" };
+
+function minuto(l?: Lance) {
+  const m = parseInt(l?.clock?.displayValue ?? "", 10);
+  return Number.isFinite(m) ? m : null;
+}
+
+/** Minutos em campo a partir da escalação, substituições e expulsão. */
+function minutosJogados(a: Atleta) {
+  const subs = (a.plays ?? []).filter((p) => p.substitution).map(minuto).filter((m): m is number => m !== null);
+  const vermelho = minuto((a.plays ?? []).find((p) => p.redCard));
+  let entrou: number | null = a.starter ? 0 : null;
+  if (!a.starter && a.subbedIn) entrou = subs[0] ?? 75;
+  if (entrou === null) return 0;
+  let saiu = 90;
+  if (a.subbedOut) saiu = (a.starter ? subs[0] : subs[1]) ?? 90;
+  if (vermelho !== null) saiu = Math.min(saiu, vermelho);
+  return Math.max(saiu - entrou, 1);
+}
+
+// ------------------------------------------------------------------ scouts
+
+/**
+ * Busca os scouts dos jogos encerrados de uma rodada na ESPN.
+ * Custa 1 consulta pelo calendário + 1 por jogo, sem limite diário.
+ */
+export async function buscarScoutsRodadaEspn(rodada: number) {
+  const { db, temporada, preco } = await contexto();
+
+  const { data: partidas } = await db
+    .from("partidas")
+    .select("mandante_id, visitante_id, data_hora, status")
+    .eq("rodada", rodada);
+  if (!partidas?.length) return { jogos: 0, jogadores: 0, pendentes: 0 };
+
+  const eventos = await jogosDaTemporada(temporada);
+  const porEspn = await mapearClubes(db, eventos);
+  const espnDoClube = new Map([...porEspn].map(([espn, id]) => [id, espn]));
+
+  // acha o jogo da ESPN de cada partida da rodada (mesmo mandante e visitante, data mais próxima)
+  const daRodada: Evento[] = [];
+  let pendentes = 0;
+  for (const p of partidas) {
+    const casa = espnDoClube.get(p.mandante_id);
+    const fora = espnDoClube.get(p.visitante_id);
+    const candidatos = eventos.filter((e) => {
+      const cs = e.competitions[0]?.competitors ?? [];
+      return (
+        Number(cs.find((c) => c.homeAway === "home")?.team.id) === casa &&
+        Number(cs.find((c) => c.homeAway === "away")?.team.id) === fora
+      );
+    });
+    const alvo = p.data_hora ? new Date(p.data_hora).getTime() : 0;
+    const evento = candidatos.sort(
+      (a, b) => Math.abs(new Date(a.date).getTime() - alvo) - Math.abs(new Date(b.date).getTime() - alvo),
+    )[0];
+    const status = evento?.competitions[0]?.status.type;
+    if (evento && status?.completed && !FORA_DA_RODADA.includes(status.name)) daRodada.push(evento);
+    else if (!FORA_DA_RODADA.includes(status?.name ?? "") && !["POSTPONED", "CANCELLED", "SUSPENDED"].includes(p.status))
+      pendentes++;
+  }
+  if (daRodada.length === 0) return { jogos: 0, jogadores: 0, pendentes };
+
+  const { data: existentes } = await db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("teste", false);
+  const porEspnJogador = new Map(
+    (existentes ?? []).filter((j) => j.espn_id).map((j) => [j.espn_id as number, j]),
+  );
+  const porNome = new Map((existentes ?? []).map((j) => [`${j.clube_id}:${normalizar(j.nome)}`, j]));
+
+  const linhas = new Map<number, { rodada: number; jogador_id: number; api: Record<string, number> }>();
+
+  for (const evento of daRodada) {
+    const resumo = await get<Resumo>(`/summary?event=${evento.id}`);
+    const placar = new Map(
+      evento.competitions[0].competitors.map((c) => [Number(c.team.id), Number(c.score ?? 0)]),
+    );
+    const timesDoJogo = [...placar.keys()];
+
+    // pênaltis perdidos e defendidos aparecem nos lances do jogo
+    const perdeu = new Map<string, number>();
+    const defendeuContra = new Map<number, number>(); // time que teve o pênalti defendido
+    for (const k of resumo.keyEvents ?? []) {
+      const tipo = k.type.text.toLowerCase();
+      if (!tipo.startsWith("penalty") || tipo.includes("scored")) continue;
+      const batedor = k.participants?.[0]?.athlete.id;
+      if (batedor) perdeu.set(batedor, (perdeu.get(batedor) ?? 0) + 1);
+      if (tipo.includes("saved") && k.team?.id) {
+        defendeuContra.set(Number(k.team.id), (defendeuContra.get(Number(k.team.id)) ?? 0) + 1);
+      }
+    }
+
+    for (const equipe of resumo.rosters ?? []) {
+      const timeId = Number(equipe.team.id);
+      const clubeId = porEspn.get(timeId);
+      if (!clubeId) continue;
+      const adversario = timesDoJogo.find((t) => t !== timeId) ?? 0;
+      const sofridos = placar.get(adversario) ?? 0;
+      const penaltisDefendidos = defendeuContra.get(adversario) ?? 0;
+      // goleiro que estava em campo (o titular, ou quem entrou no lugar dele)
+      const goleiroEmCampo = equipe.roster
+        .filter((a) => minutosJogados(a) > 0 && posicaoEmCampo(a.position?.abbreviation, a.position?.name) === "GOL")
+        .sort((a, b) => minutosJogados(b) - minutosJogados(a))[0]?.athlete.id;
+
+      for (const a of equipe.roster) {
+        const minutos = minutosJogados(a);
+        if (minutos <= 0) continue;
+        const espnId = Number(a.athlete.id);
+        const emCampo = posicaoEmCampo(a.position?.abbreviation, a.position?.name);
+
+        let jogador = porEspnJogador.get(espnId) ?? porNome.get(`${clubeId}:${normalizar(a.athlete.displayName)}`);
+        if (!jogador) {
+          // jogador novo (ex.: contratado no meio do campeonato): entra no mercado com o preço inicial
+          const { data } = await db
+            .from("jogadores")
+            .upsert(
+              { nome: a.athlete.displayName, clube_id: clubeId, posicao: emCampo ?? "MEI", preco, espn_id: espnId },
+              { onConflict: "nome,clube_id" },
+            )
+            .select("id, nome, clube_id, posicao, espn_id")
+            .single();
+          if (!data) continue;
+          jogador = data;
+        } else if (jogador.espn_id !== espnId) {
+          await db.from("jogadores").update({ espn_id: espnId }).eq("id", jogador.id);
+          jogador.espn_id = espnId;
+        }
+        // a ESPN do elenco não separa lateral de zagueiro; em campo ela separa
+        if (jogador.posicao === "ZAG" && emCampo === "LAT") {
+          await db.from("jogadores").update({ posicao: "LAT" }).eq("id", jogador.id);
+          jogador.posicao = "LAT";
+        }
+        porEspnJogador.set(espnId, jogador);
+
+        const st = Object.fromEntries((a.stats ?? []).map((s) => [s.name, Number(s.value) || 0]));
+        const posicao = jogador.posicao as Posicao;
+        const gols = st.totalGoals ?? 0;
+        const r: Record<string, number> = {
+          G: gols,
+          A: st.goalAssists ?? 0,
+          FD: Math.max((st.shotsOnTarget ?? 0) - gols, 0),
+          FF: Math.max((st.totalShots ?? 0) - (st.shotsOnTarget ?? 0), 0),
+          FS: st.foulsSuffered ?? 0,
+          FC: st.foulsCommitted ?? 0,
+          CA: st.yellowCards ?? 0,
+          CV: st.redCards ?? 0,
+          I: st.offsides ?? 0,
+          GC: st.ownGoals ?? 0,
+          PP: perdeu.get(a.athlete.id) ?? 0,
+        };
+        if (posicao === "GOL") {
+          r.DE = st.saves ?? 0;
+          r.GS = st.goalsConceded ?? 0;
+          if (a.athlete.id === goleiroEmCampo) r.DP = penaltisDefendidos;
+        }
+        if (["GOL", "ZAG", "LAT"].includes(posicao) && sofridos === 0 && minutos >= 60) r.SG = 1;
+
+        linhas.set(jogador.id, {
+          rodada,
+          jogador_id: jogador.id,
+          api: Object.fromEntries(Object.entries(r).filter(([, v]) => v > 0)),
+        });
+      }
+    }
+  }
+
+  if (linhas.size) {
+    // só a coluna `api` é enviada: o que o admin corrigiu à mão (manuais) fica intacto
+    const { error } = await db.from("scouts").upsert([...linhas.values()], { onConflict: "rodada,jogador_id" });
+    if (error) throw new ErroEspn(error.message);
+  }
+  return { jogos: daRodada.length, jogadores: linhas.size, pendentes };
+}
+
+// ------------------------------------------------------------------ elencos
+
+/**
+ * Importa os elencos atuais dos clubes da ESPN (1 consulta por clube). A ESPN não informa técnico:
+ * cada clube sem técnico ganha um "Técnico do Clube", que pontua pelo resultado do time.
+ * Laterais são descobertos pelo último jogo de cada time.
+ */
+export async function importarElencosEspn() {
+  const { db, temporada, preco } = await contexto();
+  const eventos = await jogosDaTemporada(temporada);
+  const porEspn = await mapearClubes(db, eventos);
+
+  const { data: clubes } = await db.from("clubes").select("id, nome, sigla").eq("teste", false);
+  const nomeClube = new Map((clubes ?? []).map((c) => [c.id, c.nome as string]));
+
+  // laterais: quem jogou de lateral no último jogo encerrado de cada time
+  const laterais = new Set<number>();
+  const ultimo = new Map<string, Evento>();
+  for (const e of eventos) {
+    if (!e.competitions[0]?.status.type.completed) continue;
+    for (const c of e.competitions[0].competitors) {
+      const atual = ultimo.get(c.team.id);
+      if (!atual || new Date(e.date) > new Date(atual.date)) ultimo.set(c.team.id, e);
+    }
+  }
+  for (const e of new Set(ultimo.values())) {
+    try {
+      const resumo = await get<Resumo>(`/summary?event=${e.id}`);
+      for (const eq of resumo.rosters ?? [])
+        for (const a of eq.roster)
+          if (posicaoEmCampo(a.position?.abbreviation, a.position?.name) === "LAT") laterais.add(Number(a.athlete.id));
+    } catch {
+      // sem o resumo, os laterais ficam como zagueiros e se ajustam nos jogos
+    }
+  }
+
+  let quantosClubes = 0;
+  let jogadores = 0;
+  for (const [espnTime, clubeId] of porEspn) {
+    const elenco = await get<{ athletes?: { id: string; displayName: string; position?: { abbreviation?: string } }[] }>(
+      `/teams/${espnTime}/roster`,
+    );
+    const atletas = elenco.athletes ?? [];
+    if (!atletas.length) continue;
+
+    const { data: atuais } = await db.from("jogadores").select("id, nome, posicao, espn_id").eq("clube_id", clubeId);
+    const porId = new Map((atuais ?? []).filter((j) => j.espn_id).map((j) => [j.espn_id as number, j]));
+    const porNomeAtual = new Map((atuais ?? []).map((j) => [normalizar(j.nome), j]));
+
+    const novos = [];
+    for (const a of atletas) {
+      const espnId = Number(a.id);
+      let posicao: Posicao = POSICAO_ELENCO[a.position?.abbreviation ?? ""] ?? "MEI";
+      if (posicao === "ZAG" && laterais.has(espnId)) posicao = "LAT";
+      const existente = porId.get(espnId) ?? porNomeAtual.get(normalizar(a.displayName));
+      if (existente) {
+        // quem já existe só ganha o vínculo (e vira lateral se for o caso); preço fica como está
+        const mudanca: Record<string, unknown> = {};
+        if (existente.espn_id !== espnId) mudanca.espn_id = espnId;
+        if (existente.posicao === "ZAG" && posicao === "LAT") mudanca.posicao = "LAT";
+        if (Object.keys(mudanca).length) {
+          await db.from("jogadores").update({ espn_id: null }).eq("espn_id", espnId).neq("id", existente.id);
+          await db.from("jogadores").update(mudanca).eq("id", existente.id);
+        }
+      } else {
+        novos.push({ nome: a.displayName, clube_id: clubeId, posicao, preco, espn_id: espnId });
+      }
+    }
+    if (novos.length) {
+      const unicos = [...new Map(novos.map((n) => [n.nome, n])).values()];
+      // jogador que trocou de clube: solta o vínculo antigo antes de criar no clube novo
+      await db.from("jogadores").update({ espn_id: null }).in("espn_id", unicos.map((n) => n.espn_id));
+      const { error } = await db.from("jogadores").upsert(unicos, { onConflict: "nome,clube_id" });
+      if (error) throw new ErroEspn(error.message);
+    }
+    if (!(atuais ?? []).some((j) => j.posicao === "TEC")) {
+      await db
+        .from("jogadores")
+        .upsert(
+          { nome: `Técnico do ${nomeClube.get(clubeId) ?? "clube"}`, clube_id: clubeId, posicao: "TEC", preco },
+          { onConflict: "nome,clube_id" },
+        );
+    }
+    quantosClubes++;
+    jogadores += atletas.length;
+  }
+  if (quantosClubes === 0) throw new ErroEspn("Não achei nenhum elenco na ESPN.");
+  return { clubes: quantosClubes, jogadores };
+}
