@@ -98,10 +98,14 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
 
       <ol className="cartao divide-y divide-borda p-0">
         {linhas.map((l, i) => (
-          <li
-            key={l.id}
-            className={`flex items-center gap-3 px-4 py-3 ${l.id === perfil.id ? "bg-destaque/10" : ""}`}
-          >
+          <li key={l.id} className={l.id === perfil.id ? "bg-destaque/10" : ""}>
+            <Link
+              href={`/pontuacao?${new URLSearchParams({
+                ...(rodadaSel || rodadas?.[0] ? { rodada: String(rodadaSel ?? rodadas![0].numero) } : {}),
+                ...(l.id === perfil.id ? {} : { time: l.id }),
+              })}`}
+              className="flex items-center gap-3 px-4 py-3"
+            >
             <span className="w-6 text-center font-bold opacity-70">{i + 1}</span>
             <Camisa camisa={l.camisa} tamanho={36} />
             <div className="flex-1">
@@ -109,6 +113,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
               <div className="text-xs opacity-60">{l.detalhe}</div>
             </div>
             <span className="font-bold text-destaque">{pontos(l.valor)}</span>
+            </Link>
           </li>
         ))}
         {linhas.length === 0 && <li className="p-6 text-center text-sm opacity-70">Sem pontuação ainda.</li>}

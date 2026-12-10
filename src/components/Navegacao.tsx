@@ -17,6 +17,7 @@ export async function Navegacao() {
   const itens = [
     { href: "/", rotulo: "Início", icone: "🏠" },
     { href: "/escalar", rotulo: "Escalar", icone: "📋" },
+    { href: "/pontuacao", rotulo: "Pontos", icone: "📊" },
     { href: "/ranking", rotulo: "Ranking", icone: "🏆" },
     { href: "/perfil", rotulo: "Meu time", icone: "👤" },
     ...(perfil.is_admin ? [{ href: "/admin/ligas", rotulo: "Admin", icone: "⚙️" }] : []),
@@ -27,7 +28,7 @@ export async function Navegacao() {
       <ul className="mx-auto flex max-w-xl justify-around">
         {itens.map((i) => (
           <li key={i.href}>
-            <Link href={i.href} className="flex flex-col items-center px-3 py-2 text-xs">
+            <Link href={i.href} className="flex flex-col items-center px-2 py-2 text-xs">
               <span className="text-xl leading-none">{i.icone}</span>
               {i.rotulo}
             </Link>
