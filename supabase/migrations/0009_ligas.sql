@@ -2,7 +2,7 @@
 -- Cada pessoa tem UM time por rodada, que pontua em todas as ligas em que ela está.
 -- Admins veem e administram todas as ligas.
 
-create table ligas (
+create table if not exists ligas (
   id serial primary key,
   nome text not null,
   codigo_convite text not null unique default replace(replace(encode(gen_random_bytes(9), 'base64'), '/', '_'), '+', '-'),
@@ -12,7 +12,7 @@ create table ligas (
   criado_em timestamptz not null default now()
 );
 
-create table liga_membros (
+create table if not exists liga_membros (
   liga_id int not null references ligas (id) on delete cascade,
   usuario_id uuid not null references perfis (id) on delete cascade,
   inscricao_paga boolean not null default false,
@@ -20,14 +20,16 @@ create table liga_membros (
   entrou_em timestamptz not null default now(),
   primary key (liga_id, usuario_id)
 );
-create index on liga_membros (usuario_id);
+create index if not exists liga_membros_usuario_id_idx on liga_membros (usuario_id);
 
 -- A liga que já existia vira a primeira liga, com o mesmo link e a mesma taxa
 insert into ligas (nome, codigo_convite, taxa_inscricao, chave_pix, instrucoes_pagamento)
-select nome_liga, codigo_convite, taxa_inscricao, chave_pix, instrucoes_pagamento from configuracao where id = 1;
+select nome_liga, codigo_convite, taxa_inscricao, chave_pix, instrucoes_pagamento from configuracao
+where id = 1 and not exists (select 1 from ligas);
 
 insert into liga_membros (liga_id, usuario_id, inscricao_paga, inscricao_paga_em)
-select (select min(id) from ligas), id, inscricao_paga or is_admin, inscricao_paga_em from perfis;
+select (select min(id) from ligas), id, inscricao_paga or is_admin, inscricao_paga_em from perfis
+on conflict do nothing;
 
 -- ------------------------------------------------------------------ acesso
 
@@ -54,14 +56,18 @@ alter table ligas enable row level security;
 alter table liga_membros enable row level security;
 
 -- quem tem inscrição pendente precisa ver a liga (nome, taxa, Pix) para pagar
+drop policy if exists "ver minhas ligas" on ligas;
 create policy "ver minhas ligas" on ligas for select using (
   eh_admin() or exists (select 1 from liga_membros m where m.liga_id = ligas.id and m.usuario_id = auth.uid())
 );
+drop policy if exists "admin ligas" on ligas;
 create policy "admin ligas" on ligas for all using (eh_admin()) with check (eh_admin());
 
+drop policy if exists "ver membros das minhas ligas" on liga_membros;
 create policy "ver membros das minhas ligas" on liga_membros for select using (
   usuario_id = auth.uid() or liga_id in (select minhas_ligas())
 );
+drop policy if exists "admin membros" on liga_membros;
 create policy "admin membros" on liga_membros for all using (eh_admin()) with check (eh_admin());
 
 grant select, insert, update, delete on ligas, liga_membros to authenticated;
@@ -138,3 +144,6 @@ create policy "ver escalacoes" on escalacoes for select using (
     ))
   )
 );
+
+-- pode rodar de novo sem problema; avisa a API para enxergar as tabelas novas
+notify pgrst, 'reload schema';

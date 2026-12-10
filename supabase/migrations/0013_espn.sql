@@ -15,3 +15,5 @@ update configuracao set regras_texto = $$Como funciona
 - Jogador que pontua bem valoriza; quem vai mal desvaloriza. Seu patrimônio sobe ou desce junto.
 - Ganha quem somar mais pontos no campeonato.$$
 where id = 1;
+
+notify pgrst, 'reload schema';

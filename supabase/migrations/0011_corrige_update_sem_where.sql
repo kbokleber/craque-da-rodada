@@ -44,3 +44,5 @@ begin
   perform atualizar_rodadas();
 end;
 $$;
+
+notify pgrst, 'reload schema';

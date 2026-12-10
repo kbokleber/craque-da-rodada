@@ -19,3 +19,5 @@ begin
   update configuracao set modo_teste = true where id = 1;
 end;
 $$;
+
+notify pgrst, 'reload schema';
