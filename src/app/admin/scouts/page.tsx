@@ -33,7 +33,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
     .select("numero, status")
     .in("status", ["aberta", "fechada", "pontuada"])
     .order("numero", { ascending: false });
-  const { data: clubes } = await supabase.from("clubes").select("id, nome, sigla, cor").order("nome").returns<Clube[]>();
+  const { data: clubes } = await supabase.from("clubes").select("id, nome, sigla, cor").eq("ativo", true).order("nome").returns<Clube[]>();
 
   const rodada = typeof sp.rodada === "string" ? Number(sp.rodada) : (rodadas?.find((r) => r.status === "fechada")?.numero ?? rodadas?.[0]?.numero);
   const clube = typeof sp.clube === "string" ? Number(sp.clube) : null;

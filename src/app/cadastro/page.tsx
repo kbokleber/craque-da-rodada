@@ -15,7 +15,7 @@ export default function CadastroPage() {
 async function Conteudo() {
   const { supabase, perfil } = await exigirCadastrado({ permitirSemTime: true });
   if (perfil.nome_time) redirect("/");
-  const { data: clubes } = await supabase.from("clubes").select("nome").order("nome");
+  const { data: clubes } = await supabase.from("clubes").select("nome").eq("ativo", true).eq("teste", false).order("nome");
 
   return (
     <div className="space-y-4">

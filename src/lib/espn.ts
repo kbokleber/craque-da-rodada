@@ -107,6 +107,8 @@ function parecido(c: Clube, t: TimeEspn) {
   return 0;
 }
 
+const SIGLA_AJUSTE: Record<string, string> = { BRA: "RBB", REMO: "REM" };
+
 function parecidoNome(a: Clube, b: Clube) {
   const pa = palavras(a.nome);
   const pb = palavras(b.nome);
@@ -170,6 +172,21 @@ async function mapearClubes(db: SupabaseClient, eventos: Evento[]) {
       const outro = mc ? jogo.visitante_id : jogo.mandante_id;
       if (outro && livres().some((c) => c.id === outro)) porEspn.set(Number(mc ? fora.id : casa.id), outro);
     }
+  }
+
+  // siglas oficiais (as da ESPN, com os ajustes de costume no Brasil)
+  for (const [espn, id] of porEspn) {
+    const time = times.get(String(espn));
+    const clube = clubes.find((c) => c.id === id);
+    const sigla = time?.abbreviation ? (SIGLA_AJUSTE[time.abbreviation] ?? time.abbreviation).toUpperCase() : null;
+    if (!clube || !sigla || clube.sigla === sigla) continue;
+    const dono = clubes.find((c) => c.sigla === sigla);
+    if (dono) {
+      dono.sigla = `${sigla}${dono.id}`;
+      await db.from("clubes").update({ sigla: dono.sigla }).eq("id", dono.id);
+    }
+    const { error } = await db.from("clubes").update({ sigla }).eq("id", id);
+    if (!error) clube.sigla = sigla;
   }
 
   for (const [espn, id] of porEspn) {

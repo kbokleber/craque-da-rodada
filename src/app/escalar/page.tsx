@@ -30,11 +30,12 @@ async function Conteudo() {
   }
 
   const [{ data: clubes }, { data: jogadores }, { data: anterior }] = await Promise.all([
-    supabase.from("clubes").select("id, nome, sigla, cor").order("nome").returns<Clube[]>(),
+    supabase.from("clubes").select("id, nome, sigla, cor").eq("ativo", true).order("nome").returns<Clube[]>(),
     supabase
       .from("jogadores")
-      .select("id, nome, posicao, preco, clube_id, ativo")
+      .select("id, nome, posicao, preco, clube_id, ativo, clubes!inner(ativo)")
       .eq("ativo", true)
+      .eq("clubes.ativo", true)
       .order("preco", { ascending: false })
       .returns<Jogador[]>(),
     // a escalação desta rodada ou, se não houver, a da última rodada

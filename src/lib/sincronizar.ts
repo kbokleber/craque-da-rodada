@@ -88,6 +88,15 @@ export async function sincronizarCalendario() {
   );
   if (error) throw new Error(error.message);
 
+  // só os clubes que disputam a temporada aparecem para escolha e escalação
+  const naTemporada = [
+    ...new Set(partidas.flatMap((m) => [porExterno.get(m.homeTeam.id), porExterno.get(m.awayTeam.id)]).filter((id): id is number => !!id)),
+  ];
+  if (naTemporada.length >= 10) {
+    await db.from("clubes").update({ ativo: false }).eq("teste", false).not("id", "in", `(${naTemporada.join(",")})`);
+    await db.from("clubes").update({ ativo: true }).in("id", naTemporada);
+  }
+
   // 3) rodadas e prazos
   await db.rpc("recalcular_prazos");
   await db.rpc("atualizar_rodadas");

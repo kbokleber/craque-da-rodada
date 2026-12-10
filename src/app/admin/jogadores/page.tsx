@@ -20,7 +20,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
   const sp = await searchParams;
   const clubeSel = typeof sp.clube === "string" ? Number(sp.clube) : null;
 
-  const { data: clubes } = await supabase.from("clubes").select("id, nome, sigla, cor").order("nome").returns<Clube[]>();
+  const { data: clubes } = await supabase.from("clubes").select("id, nome, sigla, cor").eq("ativo", true).order("nome").returns<Clube[]>();
   const { data: jogadores } = clubeSel
     ? await supabase
         .from("jogadores")
