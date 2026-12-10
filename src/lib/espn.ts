@@ -36,7 +36,7 @@ type Atleta = {
   starter: boolean;
   subbedIn?: boolean;
   subbedOut?: boolean;
-  athlete: { id: string; displayName: string };
+  athlete: { id: string; displayName: string; shortName?: string; fullName?: string };
   position?: { abbreviation?: string; name?: string };
   stats?: Estatistica[];
   plays?: Lance[];
@@ -209,6 +209,113 @@ function minutosJogados(a: Atleta) {
   return Math.max(saiu - entrou, 1);
 }
 
+// ------------------------------------------------------------------ jogadores
+
+type JogadorDb = { id: number; nome: string; clube_id: number; posicao: string; espn_id: number | null };
+
+/** Chaves de nome: completo e "inicial + sobrenome" (ex.: "Agustín Giay" e "A. Giay" viram "agiay"). */
+function chavesNome(nome: string) {
+  const partes = nome
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const chaves = [partes.join("")];
+  if (partes.length > 1) chaves.push(`${partes[0][0]}${partes[partes.length - 1]}`);
+  return chaves;
+}
+
+/**
+ * Acha o jogador da ESPN no nosso banco. Procura pelo id da ESPN e pelo nome no clube
+ * (inclusive em clubes duplicados, ex.: "COR31"). Se achar os dois e forem registros diferentes,
+ * junta o duplicado no original, levando scouts e escalações.
+ */
+class IndiceJogadores {
+  private lista: JogadorDb[];
+  private irmaos = new Map<number, number[]>();
+
+  constructor(
+    private db: SupabaseClient,
+    jogadores: JogadorDb[],
+    clubes: { id: number; sigla: string }[],
+  ) {
+    this.lista = jogadores;
+    for (const c of clubes) {
+      const base = c.sigla.replace(/\d+$/, "");
+      this.irmaos.set(
+        c.id,
+        clubes.filter((o) => o.id !== c.id && o.sigla !== base && o.sigla.replace(/\d+$/, "") === base).map((o) => o.id),
+      );
+    }
+  }
+
+  private porNome(clubeId: number, nomes: string[], espnId: number) {
+    const chaves = new Set(nomes.flatMap(chavesNome));
+    for (const clube of [clubeId, ...(this.irmaos.get(clubeId) ?? [])]) {
+      const achados = this.lista.filter(
+        (j) =>
+          j.clube_id === clube &&
+          (j.espn_id === null || j.espn_id === espnId) &&
+          chavesNome(j.nome).some((k) => chaves.has(k)),
+      );
+      // nome completo bate primeiro; abreviação só vale se for única
+      const exato = achados.find((j) => chavesNome(j.nome)[0] === chavesNome(nomes[0])[0]);
+      if (exato) return exato;
+      if (achados.length === 1) return achados[0];
+    }
+    return undefined;
+  }
+
+  async achar(clubeId: number, espnId: number, nomes: string[]) {
+    const porId = this.lista.find((j) => j.espn_id === espnId);
+    const porNome = this.porNome(clubeId, nomes.filter(Boolean), espnId);
+    let jogador = porNome ?? porId;
+    if (!jogador) return undefined;
+
+    if (porNome && porId && porNome.id !== porId.id) {
+      await this.fundir(porNome, porId);
+    }
+    const mudanca: Record<string, unknown> = {};
+    if (jogador.espn_id !== espnId) mudanca.espn_id = espnId;
+    if (jogador.clube_id !== clubeId) mudanca.clube_id = clubeId; // clube duplicado ou transferência
+    if (Object.keys(mudanca).length) {
+      const { error } = await this.db.from("jogadores").update(mudanca).eq("id", jogador.id);
+      if (!error) jogador = Object.assign(jogador, mudanca);
+    }
+    return jogador;
+  }
+
+  adicionar(j: JogadorDb) {
+    this.lista.push(j);
+  }
+
+  /** Junta o registro duplicado no original e apaga o duplicado. */
+  private async fundir(original: JogadorDb, dup: JogadorDb) {
+    const db = this.db;
+    const { data: rodadasOrig } = await db.from("scouts").select("rodada").eq("jogador_id", original.id);
+    const ocupadas = (rodadasOrig ?? []).map((r) => r.rodada as number);
+    if (ocupadas.length) await db.from("scouts").delete().eq("jogador_id", dup.id).in("rodada", ocupadas);
+    await db.from("scouts").update({ jogador_id: original.id }).eq("jogador_id", dup.id);
+    await db.from("escalacoes").update({ capitao_id: original.id }).eq("capitao_id", dup.id);
+    await db.from("escalacao_jogadores").update({ jogador_id: original.id }).eq("jogador_id", dup.id);
+    const { error } = await db.from("jogadores").delete().eq("id", dup.id);
+    if (error) {
+      // se não deu para apagar (ex.: escalado duas vezes no mesmo time), só solta o vínculo
+      await db.from("jogadores").update({ espn_id: null, ativo: false }).eq("id", dup.id);
+    }
+    this.lista = this.lista.filter((j) => j.id !== dup.id);
+  }
+}
+
+async function indiceJogadores(db: SupabaseClient) {
+  const [{ data: jogadores }, { data: clubes }] = await Promise.all([
+    db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("teste", false),
+    db.from("clubes").select("id, sigla").eq("teste", false),
+  ]);
+  return new IndiceJogadores(db, (jogadores ?? []) as JogadorDb[], (clubes ?? []) as { id: number; sigla: string }[]);
+}
+
 // ------------------------------------------------------------------ scouts
 
 /**
@@ -252,11 +359,7 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
   }
   if (daRodada.length === 0) return { jogos: 0, jogadores: 0, pendentes };
 
-  const { data: existentes } = await db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("teste", false);
-  const porEspnJogador = new Map(
-    (existentes ?? []).filter((j) => j.espn_id).map((j) => [j.espn_id as number, j]),
-  );
-  const porNome = new Map((existentes ?? []).map((j) => [`${j.clube_id}:${normalizar(j.nome)}`, j]));
+  const indice = await indiceJogadores(db);
 
   const linhas = new Map<number, { rodada: number; jogador_id: number; api: Record<string, number> }>();
 
@@ -298,7 +401,11 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
         const espnId = Number(a.athlete.id);
         const emCampo = posicaoEmCampo(a.position?.abbreviation, a.position?.name);
 
-        let jogador = porEspnJogador.get(espnId) ?? porNome.get(`${clubeId}:${normalizar(a.athlete.displayName)}`);
+        let jogador = await indice.achar(clubeId, espnId, [
+          a.athlete.displayName,
+          a.athlete.fullName ?? "",
+          a.athlete.shortName ?? "",
+        ]);
         if (!jogador) {
           // jogador novo (ex.: contratado no meio do campeonato): entra no mercado com o preço inicial
           const { data } = await db
@@ -310,17 +417,14 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
             .select("id, nome, clube_id, posicao, espn_id")
             .single();
           if (!data) continue;
-          jogador = data;
-        } else if (jogador.espn_id !== espnId) {
-          await db.from("jogadores").update({ espn_id: espnId }).eq("id", jogador.id);
-          jogador.espn_id = espnId;
+          jogador = data as JogadorDb;
+          indice.adicionar(jogador);
         }
         // a ESPN do elenco não separa lateral de zagueiro; em campo ela separa
         if (jogador.posicao === "ZAG" && emCampo === "LAT") {
           await db.from("jogadores").update({ posicao: "LAT" }).eq("id", jogador.id);
           jogador.posicao = "LAT";
         }
-        porEspnJogador.set(espnId, jogador);
 
         const st = Object.fromEntries((a.stats ?? []).map((s) => [s.name, Number(s.value) || 0]));
         const posicao = jogador.posicao as Posicao;
@@ -398,33 +502,29 @@ export async function importarElencosEspn() {
     }
   }
 
+  const indice = await indiceJogadores(db);
   let quantosClubes = 0;
   let jogadores = 0;
   for (const [espnTime, clubeId] of porEspn) {
-    const elenco = await get<{ athletes?: { id: string; displayName: string; position?: { abbreviation?: string } }[] }>(
+    const elenco = await get<{
+      athletes?: { id: string; displayName: string; shortName?: string; fullName?: string; position?: { abbreviation?: string } }[];
+    }>(
       `/teams/${espnTime}/roster`,
     );
     const atletas = elenco.athletes ?? [];
     if (!atletas.length) continue;
-
-    const { data: atuais } = await db.from("jogadores").select("id, nome, posicao, espn_id").eq("clube_id", clubeId);
-    const porId = new Map((atuais ?? []).filter((j) => j.espn_id).map((j) => [j.espn_id as number, j]));
-    const porNomeAtual = new Map((atuais ?? []).map((j) => [normalizar(j.nome), j]));
 
     const novos = [];
     for (const a of atletas) {
       const espnId = Number(a.id);
       let posicao: Posicao = POSICAO_ELENCO[a.position?.abbreviation ?? ""] ?? "MEI";
       if (posicao === "ZAG" && laterais.has(espnId)) posicao = "LAT";
-      const existente = porId.get(espnId) ?? porNomeAtual.get(normalizar(a.displayName));
+      const existente = await indice.achar(clubeId, espnId, [a.displayName, a.fullName ?? "", a.shortName ?? ""]);
       if (existente) {
         // quem já existe só ganha o vínculo (e vira lateral se for o caso); preço fica como está
-        const mudanca: Record<string, unknown> = {};
-        if (existente.espn_id !== espnId) mudanca.espn_id = espnId;
-        if (existente.posicao === "ZAG" && posicao === "LAT") mudanca.posicao = "LAT";
-        if (Object.keys(mudanca).length) {
-          await db.from("jogadores").update({ espn_id: null }).eq("espn_id", espnId).neq("id", existente.id);
-          await db.from("jogadores").update(mudanca).eq("id", existente.id);
+        if (existente.posicao === "ZAG" && posicao === "LAT") {
+          await db.from("jogadores").update({ posicao: "LAT" }).eq("id", existente.id);
+          existente.posicao = "LAT";
         }
       } else {
         novos.push({ nome: a.displayName, clube_id: clubeId, posicao, preco, espn_id: espnId });
@@ -437,7 +537,12 @@ export async function importarElencosEspn() {
       const { error } = await db.from("jogadores").upsert(unicos, { onConflict: "nome,clube_id" });
       if (error) throw new ErroEspn(error.message);
     }
-    if (!(atuais ?? []).some((j) => j.posicao === "TEC")) {
+    const { count: tecnicos } = await db
+      .from("jogadores")
+      .select("id", { count: "exact", head: true })
+      .eq("clube_id", clubeId)
+      .eq("posicao", "TEC");
+    if (!tecnicos) {
       await db
         .from("jogadores")
         .upsert(
