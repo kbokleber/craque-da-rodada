@@ -107,6 +107,12 @@ function parecido(c: Clube, t: TimeEspn) {
   return 0;
 }
 
+function parecidoNome(a: Clube, b: Clube) {
+  const pa = palavras(a.nome);
+  const pb = palavras(b.nome);
+  return normalizar(a.nome) === normalizar(b.nome) || pa.some((p) => pb.includes(p));
+}
+
 /**
  * Liga nossos clubes aos times da ESPN: pelo id já salvo, depois pelo nome, depois pela sigla.
  * Quem sobrar é descoberto pelos jogos (o adversário de um clube já ligado, no mesmo horário).
@@ -122,20 +128,28 @@ async function mapearClubes(db: SupabaseClient, eventos: Evento[]) {
   const times = new Map<string, TimeEspn>();
   for (const e of eventos) for (const c of e.competitions[0]?.competitors ?? []) times.set(c.team.id, c.team);
 
+  const { data: partidas } = await db.from("partidas").select("mandante_id, visitante_id, data_hora");
+  const noCalendario = new Set((partidas ?? []).flatMap((p) => [p.mandante_id, p.visitante_id]));
+
   const porEspn = new Map<number, number>(); // id ESPN → nosso clube
-  for (const c of clubes) if (c.espn_id) porEspn.set(c.espn_id, c.id);
+  for (const c of clubes) {
+    // um clube fora do calendário não segura o id da ESPN se houver um igual no calendário
+    if (c.espn_id && (noCalendario.has(c.id) || !clubes.some((o) => o.id !== c.id && noCalendario.has(o.id) && parecidoNome(o, c))))
+      porEspn.set(c.espn_id, c.id);
+  }
   const livres = () => clubes.filter((c) => ![...porEspn.values()].includes(c.id));
 
   for (let nivel = 3; nivel >= 1; nivel--) {
     for (const t of times.values()) {
       if (porEspn.has(Number(t.id))) continue;
-      const candidatos = livres().filter((c) => parecido(c, t) === nivel);
+      let candidatos = livres().filter((c) => parecido(c, t) === nivel);
+      // nome repetido (ex.: clube criado por outra fonte): fica o que está no calendário
+      if (candidatos.length > 1) candidatos = candidatos.filter((c) => noCalendario.has(c.id));
       if (candidatos.length === 1) porEspn.set(Number(t.id), candidatos[0].id);
     }
   }
 
   // pelos jogos: se um lado já está ligado, o outro é o adversário no mesmo jogo do nosso calendário
-  const { data: partidas } = await db.from("partidas").select("mandante_id, visitante_id, data_hora");
   for (let volta = 0; volta < 3; volta++) {
     for (const e of eventos) {
       const comp = e.competitions[0];
@@ -228,31 +242,21 @@ function chavesNome(nome: string) {
 
 /**
  * Acha o jogador da ESPN no nosso banco. Procura pelo id da ESPN e pelo nome no clube
- * (inclusive em clubes duplicados, ex.: "COR31"). Se achar os dois e forem registros diferentes,
+ * Se achar os dois e forem registros diferentes,
  * junta o duplicado no original, levando scouts e escalações.
  */
 class IndiceJogadores {
   private lista: JogadorDb[];
-  private irmaos = new Map<number, number[]>();
-
   constructor(
     private db: SupabaseClient,
     jogadores: JogadorDb[],
-    clubes: { id: number; sigla: string }[],
   ) {
     this.lista = jogadores;
-    for (const c of clubes) {
-      const base = c.sigla.replace(/\d+$/, "");
-      this.irmaos.set(
-        c.id,
-        clubes.filter((o) => o.id !== c.id && o.sigla !== base && o.sigla.replace(/\d+$/, "") === base).map((o) => o.id),
-      );
-    }
   }
 
   private porNome(clubeId: number, nomes: string[], espnId: number) {
     const chaves = new Set(nomes.flatMap(chavesNome));
-    for (const clube of [clubeId, ...(this.irmaos.get(clubeId) ?? [])]) {
+    for (const clube of [clubeId]) {
       const achados = this.lista.filter(
         (j) =>
           j.clube_id === clube &&
@@ -278,7 +282,7 @@ class IndiceJogadores {
     }
     const mudanca: Record<string, unknown> = {};
     if (jogador.espn_id !== espnId) mudanca.espn_id = espnId;
-    if (jogador.clube_id !== clubeId) mudanca.clube_id = clubeId; // clube duplicado ou transferência
+    if (jogador.clube_id !== clubeId) mudanca.clube_id = clubeId; // transferência
     if (Object.keys(mudanca).length) {
       const { error } = await this.db.from("jogadores").update(mudanca).eq("id", jogador.id);
       if (!error) jogador = Object.assign(jogador, mudanca);
@@ -309,11 +313,8 @@ class IndiceJogadores {
 }
 
 async function indiceJogadores(db: SupabaseClient) {
-  const [{ data: jogadores }, { data: clubes }] = await Promise.all([
-    db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("teste", false),
-    db.from("clubes").select("id, sigla").eq("teste", false),
-  ]);
-  return new IndiceJogadores(db, (jogadores ?? []) as JogadorDb[], (clubes ?? []) as { id: number; sigla: string }[]);
+  const { data: jogadores } = await db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("teste", false);
+  return new IndiceJogadores(db, (jogadores ?? []) as JogadorDb[]);
 }
 
 // ------------------------------------------------------------------ scouts
