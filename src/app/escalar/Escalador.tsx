@@ -139,6 +139,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   const doTime = escalados.map((id) => porId.get(id)!).filter(Boolean);
   const custo = doTime.reduce((s, j) => s + j.preco, 0);
   const saldo = patrimonio - custo;
+  const estourou = saldo < -0.001;
   const totalVagas = POSICOES.reduce((s, p) => s + vagas[p], 0);
 
   const porPosicao = (p: Posicao) => doTime.filter((j) => j.posicao === p);
@@ -164,6 +165,8 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
 
   function escalar(j: Jogador) {
     const sai = mercado?.trocar;
+    // titular só entra se couber na sobra (somando o preço de quem sai, na troca)
+    if (!mercado?.reserva && j.preco > saldoMercado + 0.001) return;
     if (mercado?.reserva) {
       setBanco((b) => ({ ...b, [j.posicao]: j.id }));
       if (sai && luxo === sai) setLuxo(j.id);
@@ -224,7 +227,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   function salvar() {
     if (!completo) return setMensagem({ ok: false, texto: "Complete todas as posições." });
     if (!capitao) return setMensagem({ ok: false, texto: "Escolha o capitão: toque num jogador e em “Capitão”." });
-    if (saldo < 0) return setMensagem({ ok: false, texto: "Seu time passou do orçamento." });
+    if (estourou) return setMensagem({ ok: false, texto: `Seu time passou ${moeda(-saldo)} do orçamento. Troque ou remova jogadores.` });
     const reservaCara = posBanco.find((p) => {
       const r = banco[p] ? porId.get(banco[p]) : undefined;
       return r && r.preco > limiteReserva(p);
@@ -382,11 +385,17 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
           </div>
           <div className="px-1 py-2">
             <div className="text-[10px] uppercase tracking-wide opacity-60">Sobra</div>
-            <div className={`whitespace-nowrap text-sm font-bold ${saldo < 0 ? "text-red-400" : "text-verde"}`}>
+            <div className={`whitespace-nowrap text-sm font-bold ${estourou ? "text-red-400" : "text-verde"}`}>
               {moeda(saldo)}
             </div>
           </div>
         </div>
+        {estourou && (
+          <p className="rounded-lg bg-red-500/15 px-3 py-2 text-xs font-medium text-red-300" role="alert">
+            Seu time está {moeda(-saldo)} acima do orçamento (os preços mudaram desde a última rodada). Troque ou
+            remova jogadores até a sobra ficar positiva para conseguir salvar.
+          </p>
+        )}
       </div>
 
       {/* Formações */}
@@ -674,13 +683,13 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   ? limiteMercado === Infinity
                     ? "Escale os titulares da posição primeiro: o reserva custa no máximo o mesmo que o titular mais caro."
                     : `Reserva não gasta cartoletas, mas custa no máximo ${moeda(limiteMercado)} (titular mais caro da posição).`
-                  : `Você tem ${moeda(saldoMercado)} para gastar.`}
+                  : `Você tem ${moeda(Math.max(saldoMercado, 0))} para gastar. Quem custa mais que isso fica bloqueado.`}
               </p>
             </div>
             <ul className="max-h-[60vh] divide-y divide-borda overflow-y-auto pb-[env(safe-area-inset-bottom)]">
               {listaMercado.map((j) => {
                 const clube = clubePorId.get(j.clube_id);
-                const caro = mercado.reserva ? j.preco > limiteMercado : j.preco > saldoMercado;
+                const caro = mercado.reserva ? j.preco > limiteMercado : j.preco > saldoMercado + 0.001;
                 return (
                   <li key={j.id} className="flex items-center gap-3 px-4 py-2.5">
                     {avatar(j, 40)}
@@ -712,9 +721,10 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                     <button
                       onClick={() => escalar(j)}
                       className="botao px-3 py-2 text-sm"
-                      disabled={mercado.reserva && caro}
+                      disabled={caro}
+                      title={caro ? (mercado.reserva ? "Acima do limite do reserva" : "Sem cartoletas para ele") : undefined}
                     >
-                      {mercado.trocar ? "Trocar" : "Escalar"}
+                      {caro && !mercado.reserva ? "Sem saldo" : mercado.trocar ? "Trocar" : "Escalar"}
                     </button>
                   </li>
                 );
