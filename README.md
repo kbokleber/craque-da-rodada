@@ -94,3 +94,17 @@ Nome;Clube;SIGLA;POSICAO;PRECO
 
 Posições: `GOL`, `LAT`, `ZAG`, `MEI`, `ATA`, `TEC`. Use o mesmo nome de clube que aparece depois da sincronização do
 calendário para os jogos e os jogadores ficarem ligados.
+
+### Monitoramento de erros (GlitchTip)
+
+Erros inesperados do servidor são enviados ao GlitchTip (`logs.kbosolucoes.com.br`, projeto `craque-da-rodada`).
+
+- **Liga só com `GLITCHTIP_DSN`.** Sem a variável, ou durante os testes (`NODE_ENV=test`), nada é carregado nem enviado.
+  Cadastre a variável no Coolify; nunca grave a DSN em arquivo do repositório. `GLITCHTIP_AMBIENTE` é opcional
+  (padrão `production`). A versão do relatório vem de `SOURCE_COMMIT` (o Coolify já define).
+- **Privacidade por lista permitida.** Só saem: id do evento, hora, nível, plataforma, ambiente, versão, tipo do erro
+  (de uma lista fechada), módulo, arquivo, função e linha. Não saem URL, parâmetros, cabeçalhos, corpo, IP, usuário,
+  e-mail, variáveis locais nem o texto do erro. A rota vai só como padrão conhecido (ex.: `/convite/[codigo]`).
+- **Sem dependência nova.** O envio é feito por `fetch` no formato de envelope do Sentry (`src/lib/monitoramento.ts`,
+  gancho em `src/instrumentation.ts`). Limite de 30 relatórios por minuto e o mesmo erro só uma vez por minuto.
+- **Testes:** `npm test` (usa o executor de testes do Node, sem instalar nada).
