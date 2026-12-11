@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sincronizarCalendario } from "@/lib/sincronizar";
-import { buscarScoutsRodada } from "@/lib/fontes";
+import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 
@@ -9,6 +9,8 @@ import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
  *   /api/sincronizar           → calendário e placares (football-data.org, grátis)
  *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (ESPN grátis; API-Football de reserva)
  *                                e pontua a rodada sozinho quando todos os jogos terminaram
+ *   /api/sincronizar?elencos=1 → também relê os elencos da ESPN (no máximo 1 vez por dia): reforços entram com
+ *                                preço pela fórmula, transferidos mudam de clube e quem saiu da Série A deixa o mercado
  *   /api/sincronizar?provaveis=1 → também atualiza os prováveis da próxima rodada (suspensos, notícias via Gemini,
  *                                titulares do último jogo), no máximo a cada 6 horas
  */
@@ -41,11 +43,22 @@ export async function GET(request: NextRequest) {
         scouts = { rodada: rodada.numero, ...r, pontuada };
       }
     }
+    let elencos = null;
+    if (request.nextUrl.searchParams.get("elencos")) {
+      const db = createAdminClient();
+      const { data: cfg } = await db.from("configuracao").select("*").eq("id", 1).single();
+      const ultima = cfg?.ultima_importacao_elencos ? new Date(cfg.ultima_importacao_elencos).getTime() : 0;
+      if (!cfg?.modo_teste && Date.now() - ultima > 20 * 3600_000) {
+        const r = await importarElencos();
+        await db.from("configuracao").update({ ultima_importacao_elencos: new Date().toISOString() }).eq("id", 1);
+        elencos = { clubes: r.clubes, jogadores: r.jogadores, ...("novosIds" in r ? { reforcos: r.novosIds.length, saidas: r.saidas } : {}) };
+      }
+    }
     let provaveis = null;
     if (request.nextUrl.searchParams.get("provaveis") && !(await provaveisRecentes(6))) {
       provaveis = await atualizarProvaveis();
     }
-    return NextResponse.json({ calendario, scouts, provaveis });
+    return NextResponse.json({ calendario, scouts, elencos, provaveis });
   } catch (e) {
     return NextResponse.json({ erro: (e as Error).message }, { status: 500 });
   }

@@ -625,6 +625,9 @@ export async function importarElencosEspn() {
   const indice = await indiceJogadores(db);
   let quantosClubes = 0;
   let jogadores = 0;
+  const novosIds: number[] = [];
+  const vistos = new Set<number>();
+  const desativados = new Set<number>();
   for (const [espnTime, clubeId] of porEspn) {
     const elenco = await get<{
       athletes?: {
@@ -650,6 +653,7 @@ export async function importarElencosEspn() {
       if (posicao === "ZAG" && laterais.has(espnId)) posicao = "LAT";
       const existente = await indice.achar(clubeId, espnId, [a.displayName, a.fullName ?? "", a.shortName ?? ""]);
       if (existente) {
+        vistos.add(existente.id);
         // quem já existe só ganha o vínculo, os jogos (e vira lateral se for o caso); preço fica como está
         jogosExistentes.push({ id: existente.id, jogos });
         if (existente.posicao === "ZAG" && posicao === "LAT") {
@@ -668,9 +672,23 @@ export async function importarElencosEspn() {
       const unicos = [...new Map(novos.map((n) => [n.nome, n])).values()];
       // jogador que trocou de clube: solta o vínculo antigo antes de criar no clube novo
       await db.from("jogadores").update({ espn_id: null }).in("espn_id", unicos.map((n) => n.espn_id));
-      const { error } = await db.from("jogadores").upsert(unicos, { onConflict: "nome,clube_id" });
+      const { data: criados, error } = await db.from("jogadores").upsert(unicos, { onConflict: "nome,clube_id" }).select("id");
       if (error) throw new ErroEspn(error.message);
+      novosIds.push(...(criados ?? []).map((c) => c.id as number));
     }
+
+    // janela de transferências: quem tinha vínculo com a ESPN neste clube e saiu do elenco deixa o mercado
+    // (se foi para outro clube da Série A, o elenco do clube novo o traz de volta, já com o clube trocado)
+    const noElenco = atletas.map((a) => Number(a.id));
+    const { data: sairam } = await db
+      .from("jogadores")
+      .update({ ativo: false })
+      .eq("clube_id", clubeId)
+      .eq("ativo", true)
+      .not("espn_id", "is", null)
+      .not("espn_id", "in", `(${noElenco.join(",")})`)
+      .select("id");
+    for (const j of sairam ?? []) desativados.add(j.id as number);
     const { count: tecnicos } = await db
       .from("jogadores")
       .select("id", { count: "exact", head: true })
@@ -688,5 +706,8 @@ export async function importarElencosEspn() {
     jogadores += atletas.length;
   }
   if (quantosClubes === 0) throw new ErroEspn("Não achei nenhum elenco na ESPN.");
-  return { clubes: quantosClubes, jogadores };
+  // quem saiu de um clube já lido e apareceu no elenco de outro (transferência dentro da Série A) volta ao mercado
+  const transferidos = [...desativados].filter((id) => vistos.has(id));
+  if (transferidos.length) await db.from("jogadores").update({ ativo: true }).in("id", transferidos);
+  return { clubes: quantosClubes, jogadores, novosIds, saidas: desativados.size - transferidos.length };
 }
