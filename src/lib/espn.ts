@@ -336,18 +336,13 @@ async function indiceJogadores(db: SupabaseClient) {
 
 // ------------------------------------------------------------------ scouts
 
-/**
- * Busca os scouts dos jogos encerrados de uma rodada na ESPN.
- * Custa 1 consulta pelo calendário + 1 por jogo, sem limite diário.
- */
-export async function buscarScoutsRodadaEspn(rodada: number) {
-  const { db, temporada, preco } = await contexto();
-
+/** Jogos da ESPN que correspondem às partidas de uma rodada (mesmo mandante e visitante, data mais próxima). */
+async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: number) {
   const { data: partidas } = await db
     .from("partidas")
     .select("mandante_id, visitante_id, data_hora, status")
     .eq("rodada", rodada);
-  if (!partidas?.length) return { jogos: 0, jogadores: 0, pendentes: 0 };
+  if (!partidas?.length) return { daRodada: [] as Evento[], pendentes: 0, porEspn: new Map<number, number>() };
 
   const eventos = await jogosDaTemporada(temporada);
   const porEspn = await mapearClubes(db, eventos);
@@ -375,6 +370,17 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
     else if (!FORA_DA_RODADA.includes(status?.name ?? "") && !["POSTPONED", "CANCELLED", "SUSPENDED"].includes(p.status))
       pendentes++;
   }
+  return { daRodada, pendentes, porEspn };
+}
+
+/**
+ * Busca os scouts dos jogos encerrados de uma rodada na ESPN.
+ * Custa 1 consulta pelo calendário + 1 por jogo, sem limite diário.
+ */
+export async function buscarScoutsRodadaEspn(rodada: number) {
+  const { db, temporada, preco } = await contexto();
+
+  const { daRodada, pendentes, porEspn } = await eventosDaRodada(db, rodada, temporada);
   if (daRodada.length === 0) return { jogos: 0, jogadores: 0, pendentes };
 
   const indice = await indiceJogadores(db);
@@ -483,6 +489,35 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
     if (error) throw new ErroEspn(error.message);
   }
   return { jogos: daRodada.length, jogadores: linhas.size, pendentes };
+}
+
+/**
+ * Quem começou jogando em cada jogo real da rodada (só jogos já disputados).
+ * Usado nos prováveis da reprise do modo de teste: a escalação real daquela rodada vira o "provável".
+ * Não cria jogadores; só devolve os que já existem no banco.
+ */
+export async function titularesDaRodadaEspn(rodada: number) {
+  const { db, temporada } = await contexto();
+  const { daRodada, porEspn } = await eventosDaRodada(db, rodada, temporada);
+  const indice = await indiceJogadores(db);
+  const titulares = new Set<number>();
+  for (const evento of daRodada) {
+    const resumo = await get<Resumo>(`/summary?event=${evento.id}`);
+    for (const equipe of resumo.rosters ?? []) {
+      const clubeId = porEspn.get(Number(equipe.team.id));
+      if (!clubeId) continue;
+      for (const a of equipe.roster) {
+        if (!a.starter) continue;
+        const j = await indice.achar(clubeId, Number(a.athlete.id), [
+          a.athlete.displayName,
+          a.athlete.fullName ?? "",
+          a.athlete.shortName ?? "",
+        ]);
+        if (j) titulares.add(j.id);
+      }
+    }
+  }
+  return { jogos: daRodada.length, titulares };
 }
 
 // ------------------------------------------------------------------ elencos

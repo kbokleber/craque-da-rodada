@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { titularesDaRodadaEspn } from "@/lib/espn";
 
 // Prováveis da próxima rodada, tudo grátis e automático:
 //   1. suspenso: pelos cartões que já importamos da ESPN (vermelho na rodada anterior ou 3º amarelo)
@@ -8,6 +9,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //      (ge, UOL, Lance...). Plano grátis do Gemini com pesquisa Google: 500 pedidos por dia; usamos 20 por vez.
 //   3. sem notícia do clube: quem foi titular no último jogo fica como provável
 // Se a IA falhar (sem chave, limite do dia), os passos 1 e 3 continuam valendo.
+// No modo de teste (reprise de rodadas já disputadas) não há notícia recente: a IA não roda, e quem foi
+// titular no jogo real daquela rodada (ESPN) fica como provável.
 
 export type StatusJogador = "provavel" | "duvida" | "fora" | "suspenso";
 
@@ -177,8 +180,20 @@ export async function atualizarProvaveis() {
   const avisos: string[] = [];
   let clubesComNoticia = 0;
 
+  const { data: config } = await db.from("configuracao").select("modo_teste").eq("id", 1).single();
+  const reprise = Boolean(config?.modo_teste);
+  if (reprise) {
+    try {
+      const r = await titularesDaRodadaEspn(rodada);
+      for (const id of r.titulares) situacao.set(id, { status: "provavel", motivo: "Titular no jogo real desta rodada" });
+      if (r.jogos === 0) avisos.push("Reprise: a ESPN não tem os jogos reais desta rodada.");
+    } catch (e) {
+      avisos.push(`Reprise: ${(e as Error).message}`);
+    }
+  }
+
   // notícias (IA): um clube de cada vez, para não estourar o limite por minuto
-  let iaParou = false;
+  let iaParou = reprise;
   for (const clube of (clubes ?? []) as Clube[]) {
     if (iaParou) break;
     const elenco = lista.filter((j) => j.clube_id === clube.id);
