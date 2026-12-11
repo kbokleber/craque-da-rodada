@@ -125,6 +125,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
   }
   const entraram = new Set([...substituto.values()].map((r) => r.id));
   const banco = reservas.filter((r) => !entraram.has(r.id));
+  const substituidos = titulares.filter((t) => substituto.has(t.id));
 
   return (
     <div className="space-y-4">
@@ -169,22 +170,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         <ul className="divide-y divide-borda">
           {titulares.map((j) => {
             const r = substituto.get(j.id);
-            const titular = (
-              <LinhaJogador
-                key={j.id}
-                jogador={j}
-                scout={scoutPor.get(j.id)}
-                capitao={j.id === escalacao?.capitao_id}
-                regras={regras}
-                fora={!contam.has(j.id)}
-                situacao={
-                  r ? (scoutPor.has(j.id) ? "trocado pelo reserva de luxo" : "substituído") : undefined
-                }
-              />
-            );
-            if (!r) return titular;
-            // o reserva que entrou aparece no lugar do titular, com o titular logo abaixo, apagado
-            return [
+            // quem entrou aparece no lugar do titular; o titular vai para "Substituídos"
+            return r ? (
               <LinhaJogador
                 key={r.id}
                 jogador={r}
@@ -193,11 +180,41 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                 regras={regras}
                 luxo={!!membroPor.get(r.id)?.luxo}
                 noLugarDe={j.nome}
-              />,
-              titular,
-            ];
+              />
+            ) : (
+              <LinhaJogador
+                key={j.id}
+                jogador={j}
+                scout={scoutPor.get(j.id)}
+                capitao={j.id === escalacao?.capitao_id}
+                regras={regras}
+              />
+            );
           })}
         </ul>
+        {substituidos.length > 0 && (
+          <>
+            <div className="border-t border-borda bg-black/20 px-4 py-1.5 text-xs font-bold uppercase tracking-wide opacity-70">
+              Substituídos
+            </div>
+            <ul className="divide-y divide-borda">
+              {substituidos.map((j) => {
+                const r = substituto.get(j.id)!;
+                return (
+                  <LinhaJogador
+                    key={j.id}
+                    jogador={j}
+                    scout={scoutPor.get(j.id)}
+                    capitao={j.id === escalacao?.capitao_id}
+                    regras={regras}
+                    fora
+                    situacao={scoutPor.has(j.id) ? `trocado por ${r.nome} (luxo)` : `saiu para ${r.nome}`}
+                  />
+                );
+              })}
+            </ul>
+          </>
+        )}
         {banco.length > 0 && (
           <>
             <div className="border-t border-borda bg-black/20 px-4 py-1.5 text-xs font-bold uppercase tracking-wide opacity-70">
