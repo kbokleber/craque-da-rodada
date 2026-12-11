@@ -1,16 +1,22 @@
--- Ser admin não dá PRO: o admin também precisa ter o PRO liberado (e no futuro, pago).
+-- PRO mensal e sem PRO automático para admin.
+--   * Só é PRO quem tem perfis.pro_ate no futuro (cada liberação/pagamento vale 1 mês).
+--   * Venceu sem renovar: volta a não PRO sozinho.
+--   * Ser admin não dá PRO: o admin também precisa ter o PRO (e no futuro, pagar).
 -- Pode rodar de novo sem problema.
+
+-- quem já tinha PRO sem prazo ganha 1 mês a partir de agora
+update perfis set pro_ate = now() + interval '1 month' where pro and pro_ate is null;
 
 create or replace function eh_pro() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((
-    select p.pro and (p.pro_ate is null or p.pro_ate > now())
+    select p.pro_ate is not null and p.pro_ate > now()
     from perfis p where p.id = (select auth.uid())
   ), false);
 $$;
 grant execute on function eh_pro() to authenticated;
 
--- sessao_atual(): "pro" só pelo plano (com validade)
+-- sessao_atual(): "pro" = PRO em dia (pro_ate no futuro)
 create or replace function public.sessao_atual()
 returns jsonb
 language plpgsql
@@ -32,7 +38,7 @@ begin
   select to_jsonb(p) into v_perfil
   from (
     select id, email, nome, nome_time, camisa, clube_coracao, patrimonio, is_admin, inscricao_paga,
-           (pro and (pro_ate is null or pro_ate > now())) as pro
+           (pro_ate is not null and pro_ate > now()) as pro, pro_ate
     from perfis where id = v_uid
   ) p;
 

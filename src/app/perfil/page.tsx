@@ -25,7 +25,10 @@ async function Conteudo() {
         {perfil.is_admin && <p className="text-destaque">Você é admin da liga</p>}
         {perfil.pro ? (
           <p className="text-sky-400">
-            ⭐ Plano PRO ativo: mínimo para valorizar, valorização ao vivo e
+            ⭐ Plano PRO ativo
+            {perfil.pro_ate &&
+              ` até ${new Date(perfil.pro_ate).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`}
+            : mínimo para valorizar, valorização ao vivo e
             parciais com amigos.
           </p>
         ) : (

@@ -84,6 +84,8 @@ export type Perfil = {
   inscricao_paga: boolean;
   /** tem o plano PRO (liberado e não vencido; ser admin não dá PRO) */
   pro?: boolean;
+  /** PRO vale até esta data (mensal) */
+  pro_ate?: string | null;
 };
 
 export function moeda(v: number | string | null | undefined) {

@@ -132,10 +132,24 @@ export async function definirAdmin(usuarioId: string, admin: boolean) {
   revalidatePath("/admin/membros");
 }
 
-/** Liga ou desliga o plano PRO (por enquanto sem cobrança: o admin libera). */
-export async function definirPro(usuarioId: string, pro: boolean) {
+/**
+ * PRO é mensal: libera (ou renova) por 1 mês. Quem ainda está em dia ganha 1 mês a partir do vencimento;
+ * quem não é PRO ganha 1 mês a partir de agora. Por enquanto o admin libera; a cobrança vem depois.
+ */
+export async function liberarProUmMes(usuarioId: string) {
   const { supabase } = await exigirAdmin();
-  await supabase.from("perfis").update({ pro, pro_ate: null }).eq("id", usuarioId);
+  const { data } = await supabase.from("perfis").select("pro_ate").eq("id", usuarioId).single();
+  const atual = data?.pro_ate ? new Date(data.pro_ate) : null;
+  const base = atual && atual.getTime() > Date.now() ? atual : new Date();
+  const ate = new Date(base);
+  ate.setMonth(ate.getMonth() + 1);
+  await supabase.from("perfis").update({ pro: true, pro_ate: ate.toISOString() }).eq("id", usuarioId);
+  revalidatePath("/admin/membros");
+}
+
+export async function removerPro(usuarioId: string) {
+  const { supabase } = await exigirAdmin();
+  await supabase.from("perfis").update({ pro: false, pro_ate: null }).eq("id", usuarioId);
   revalidatePath("/admin/membros");
 }
 
