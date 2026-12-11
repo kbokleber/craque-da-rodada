@@ -36,7 +36,7 @@ async function Conteudo() {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs opacity-70">O capitão pontua em dobro.</p>
+        <p className="mt-2 text-xs opacity-70">O capitão vale 1,5 vez a pontuação.</p>
       </section>
     </div>
   );

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { NOME_POSICAO, POSICOES, pontos, quemPontua, type MembroTime, type Posicao } from "@/lib/futebol";
+import { MULT_CAPITAO, NOME_POSICAO, POSICOES, pontos, quemPontua, type MembroTime, type Posicao } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
 
@@ -147,7 +147,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                   : doTime
                       .filter((j) => contam.has(j.id))
                       .reduce(
-                      (t, j) => t + Number(scoutPor.get(j.id)?.pontos ?? 0) * (j.id === escalacao.capitao_id ? 2 : 1),
+                      (t, j) => t + Number(scoutPor.get(j.id)?.pontos ?? 0) * (j.id === escalacao.capitao_id ? MULT_CAPITAO : 1),
                       0,
                     ),
               )}
@@ -241,7 +241,7 @@ function LinhaJogador({
   const fora = situacao && situacao !== "entrou";
   const valores = Object.entries(scout?.valores ?? {}).filter(([, v]) => Number(v) > 0);
   const base = Number(scout?.pontos ?? 0);
-  const pts = base * (capitao ? 2 : 1);
+  const pts = base * (capitao ? MULT_CAPITAO : 1);
   const tecnico = jogador.posicao === "TEC";
 
   // cada scout vira uma linha: quantidade, o que foi e quanto valeu
@@ -267,7 +267,7 @@ function LinhaJogador({
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">
               {jogador.nome}
-              {capitao && <span className="ml-1 rounded bg-destaque px-1 text-[10px] text-black">C ×2</span>}
+              {capitao && <span className="ml-1 rounded bg-destaque px-1 text-[10px] text-black">C ×1,5</span>}
               {luxo && <span className="ml-1 rounded bg-sky-400 px-1 text-[10px] text-black">★ luxo</span>}
             </div>
             <div className="truncate text-xs opacity-60">
@@ -305,9 +305,9 @@ function LinhaJogador({
               </ul>
             )}
             <div className="mt-2 flex justify-between border-t border-white/10 pt-1.5 font-bold">
-              <span>Total{capitao ? " (capitão ×2)" : ""}</span>
+              <span>Total{capitao ? " (capitão ×1,5)" : ""}</span>
               <span>
-                {capitao && <span className="mr-1 font-normal opacity-60">{pontos(base)} × 2 =</span>}
+                {capitao && <span className="mr-1 font-normal opacity-60">{pontos(base)} × 1,5 =</span>}
                 {pontos(pts)}
               </span>
             </div>

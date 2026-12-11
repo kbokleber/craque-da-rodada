@@ -66,7 +66,7 @@ async function Conteudo() {
 
       <section className="cartao">
         <h2 className="mb-1 font-bold">Pontuação dos scouts</h2>
-        <p className="mb-3 text-xs opacity-70">Quanto vale cada ação. O capitão pontua em dobro.</p>
+        <p className="mb-3 text-xs opacity-70">Quanto vale cada ação. O capitão vale 1,5 vez a pontuação.</p>
         <FormAcao acao={salvarRegras} botao="Salvar pontuação" className="space-y-2">
           {(regras ?? []).map((r) => (
             <label key={r.sigla} className="flex items-center gap-3 text-sm">
