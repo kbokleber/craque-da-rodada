@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { urlSite } from "@/lib/site";
-
+import { COOKIE_CONVITE, OPCOES_COOKIE_CONVITE } from "@/lib/convite";
 
 /** Link de convite compartilhado no grupo: /convite/<codigo> */
 export async function GET(request: NextRequest, ctx: RouteContext<"/convite/[codigo]">) {
@@ -21,14 +21,9 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/convite/[cod
     return NextResponse.redirect(`${origin}/`);
   }
 
-  // guarda o código até a pessoa confirmar o e-mail
-  const resposta = NextResponse.redirect(`${origin}/login?convite=1`);
-  resposta.cookies.set("convite", codigo, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: true,
-    maxAge: 60 * 60 * 24 * 7,
-    path: "/",
-  });
+  // Guarda o código no cookie e na URL do login; o login manda o código junto no link do e-mail,
+  // então ele chega mesmo que o e-mail seja aberto em outro navegador.
+  const resposta = NextResponse.redirect(`${origin}/login?convite=${encodeURIComponent(codigo)}`);
+  resposta.cookies.set(COOKIE_CONVITE, codigo, OPCOES_COOKIE_CONVITE);
   return resposta;
 }
