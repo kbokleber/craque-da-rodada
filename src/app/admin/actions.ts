@@ -312,8 +312,9 @@ export async function editarJogador(_: Resultado, form: FormData): Promise<Resul
   const id = num(form.get("id"));
   const posicao = String(form.get("posicao")) as Posicao;
   const preco = num(form.get("preco"));
+  const forcar_mercado = form.get("forcar_mercado") === "on";
   if (!POSICOES.includes(posicao) || !(preco >= 1)) return erro("Confira posição e preço (mínimo 1).");
-  const { error } = await supabase.from("jogadores").update({ posicao, preco }).eq("id", id);
+  const { error } = await supabase.from("jogadores").update({ posicao, preco, forcar_mercado }).eq("id", id);
   if (error) return erro(error.message);
   revalidatePath("/admin/jogadores");
   return ok("Salvo.");

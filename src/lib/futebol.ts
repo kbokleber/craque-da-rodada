@@ -34,6 +34,8 @@ export type Jogador = {
   espn_id?: number | null;
   /** jogos disputados na temporada */
   jogos?: number;
+  /** admin liberou no mercado mesmo sem jogos na temporada */
+  forcar_mercado?: boolean;
 };
 
 export type Rodada = {
