@@ -265,6 +265,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
             <li className="p-6 text-center text-sm opacity-70">Os pontos dos atletas aparecem depois dos jogos.</li>
           )}
         </ul>
+        <Link
+          href={`/atletas?rodada=${rodada.numero}`}
+          className="block border-t border-borda px-4 py-3 text-center text-sm font-semibold text-destaque"
+        >
+          Ver todos os atletas da rodada, com busca e filtros →
+        </Link>
       </section>
     </div>
   );
