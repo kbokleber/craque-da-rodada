@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { definirAdmin, removerMembro } from "../actions";
+import { definirAdmin, definirPro, removerMembro } from "../actions";
 
 export default function AdminPessoas() {
   return (
@@ -18,6 +18,7 @@ type Pessoa = {
   nome: string;
   nome_time: string;
   is_admin: boolean;
+  pro: boolean;
   liga_membros: { inscricao_paga: boolean; ligas: { nome: string; taxa_inscricao: number } | null }[];
 };
 
@@ -25,7 +26,7 @@ async function Conteudo() {
   const { supabase, perfil: eu } = await exigirAdmin();
   const { data } = await supabase
     .from("perfis")
-    .select("id, email, nome, nome_time, is_admin, liga_membros(inscricao_paga, ligas(nome, taxa_inscricao))")
+    .select("id, email, nome, nome_time, is_admin, pro, liga_membros(inscricao_paga, ligas(nome, taxa_inscricao))")
     .order("criado_em");
   const pessoas = (data ?? []) as unknown as Pessoa[];
 
@@ -34,6 +35,7 @@ async function Conteudo() {
       <h2 className="mb-1 font-bold">Todas as pessoas ({pessoas.length})</h2>
       <p className="mb-3 text-xs opacity-70">
         Para liberar pagamentos e convidar, abra a liga em Admin → Ligas. Admins veem e administram todas as ligas.
+        PRO libera o mínimo para valorizar, a valorização ao vivo e as parciais com amigos (admin já tem).
       </p>
       <ul className="divide-y divide-borda">
         {pessoas.map((p) => (
@@ -42,6 +44,7 @@ async function Conteudo() {
               <div className="font-semibold">
                 {p.nome_time || p.nome}
                 {p.is_admin && <span className="ml-2 rounded bg-destaque px-1.5 text-xs text-black">admin</span>}
+                {p.pro && <span className="ml-2 rounded bg-sky-400 px-1.5 text-xs text-black">PRO</span>}
               </div>
               <div className="text-xs opacity-70">{p.email}</div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -61,6 +64,12 @@ async function Conteudo() {
             </div>
             {p.id !== eu.id && (
               <div className="flex flex-wrap gap-2">
+                <BotaoAcao
+                  acao={definirPro.bind(null, p.id, !p.pro)}
+                  confirmar={p.pro ? "Tirar o PRO?" : "Liberar o PRO para esta pessoa?"}
+                >
+                  {p.pro ? "Tirar PRO" : "Liberar PRO"}
+                </BotaoAcao>
                 <BotaoAcao
                   acao={definirAdmin.bind(null, p.id, !p.is_admin)}
                   confirmar={p.is_admin ? "Tirar o acesso de admin?" : "Tornar admin? Vai poder mexer em tudo, de todas as ligas."}

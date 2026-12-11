@@ -132,6 +132,13 @@ export async function definirAdmin(usuarioId: string, admin: boolean) {
   revalidatePath("/admin/membros");
 }
 
+/** Liga ou desliga o plano PRO (por enquanto sem cobrança: o admin libera). */
+export async function definirPro(usuarioId: string, pro: boolean) {
+  const { supabase } = await exigirAdmin();
+  await supabase.from("perfis").update({ pro, pro_ate: null }).eq("id", usuarioId);
+  revalidatePath("/admin/membros");
+}
+
 export async function removerMembro(usuarioId: string) {
   const { supabase, perfil } = await exigirAdmin();
   if (usuarioId === perfil.id) return;
@@ -309,8 +316,11 @@ export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
   try {
     const { buscarScoutsRodada } = await import("@/lib/fontes");
     const r = await buscarScoutsRodada(rodada);
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    await createAdminClient().rpc("atualizar_parciais", { p_numero: rodada });
     revalidatePath("/admin/scouts");
-    if (r.jogos === 0) return ok("Nenhum jogo desta rodada terminou ainda.");
+    if (r.jogos === 0 && r.jogadores === 0) return ok("Nenhum jogo desta rodada começou ainda.");
+    if (r.jogos === 0) return ok(`Parciais de ${r.jogadores} jogadores dos jogos em andamento (fonte: ${r.fonte}).`);
     return ok(
       `Scouts de ${r.jogadores} jogadores em ${r.jogos} jogo(s) (fonte: ${r.fonte}).` +
         (r.pendentes ? ` ${r.pendentes} jogo(s) ainda não terminaram.` : ""),
