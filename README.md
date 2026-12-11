@@ -63,7 +63,7 @@ temporada fictícia, jogar uma rodada por clique e, no fim, apagar tudo antes do
 4. **Variáveis de ambiente:** as do `.env.example`. Nenhuma precisa estar disponível no build.
 5. **Scheduled Tasks:**
    - `node scripts/sincronizar.mjs` em `*/5 * * * *` (calendário e placares; usa só o football-data, grátis)
-   - `node scripts/sincronizar.mjs scouts` em `0 12,23 * * *` (scouts da rodada na API-Football, 2 consultas por vez, e pontuação automática)
+   - `node scripts/sincronizar.mjs scouts` em `*/15 * * * *` (scouts da rodada na ESPN com parciais ao vivo e pontuação automática quando todos os jogos terminam; só trabalha quando tem jogo começando, rolando ou recém-terminado, ou quando a rodada acabou e falta pontuar)
    - `node scripts/sincronizar.mjs elencos` em `0 6 * * *` (relê os elencos da ESPN: reforços entram com preço pela fórmula, transferidos mudam de clube e quem saiu da Série A deixa o mercado; no máximo 1 vez por dia)
    - `node scripts/sincronizar.mjs provaveis` em `0 9,15,21 * * *` (prováveis da próxima rodada: suspensos pelos cartões, notícias lidas pelo Gemini e titulares do último jogo; no máximo a cada 6 horas, 20 pedidos grátis ao Gemini)
 6. Ative o *auto deploy*: cada envio para a `main` publica sozinho.
