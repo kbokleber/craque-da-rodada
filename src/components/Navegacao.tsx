@@ -1,18 +1,11 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { carregarSessao } from "@/lib/sessao";
 
 export async function Navegacao() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  const [{ data: perfil }, { data: liberado }] = await Promise.all([
-    supabase.from("perfis").select("is_admin").eq("id", user.id).maybeSingle(),
-    supabase.rpc("eh_membro"),
-  ]);
-  if (!perfil || !liberado) return null;
+  // mesma sessão já carregada pela página: nenhuma chamada a mais ao banco
+  const { dados } = await carregarSessao();
+  const perfil = dados?.perfil;
+  if (!perfil || !(perfil.is_admin || dados.membro)) return null;
 
   const itens = [
     { href: "/", rotulo: "Início", icone: "🏠" },

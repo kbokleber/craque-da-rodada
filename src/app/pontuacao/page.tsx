@@ -50,12 +50,22 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     )}`;
 
   // time escalado (o seu ou o de quem você clicou no ranking)
-  const { data: escalacao } = await supabase
-    .from("escalacoes")
-    .select("id, pontos, formacao, capitao_id, perfis(nome, nome_time), escalacao_jogadores(jogador_id, reserva, luxo, entrou)")
-    .eq("rodada", rodada.numero)
-    .eq("usuario_id", timeId)
-    .maybeSingle();
+  // e todos os scouts da rodada, em paralelo
+  const [{ data: escalacao }, { data: scoutsData }, { data: regrasData }] = await Promise.all([
+    supabase
+      .from("escalacoes")
+      .select("id, pontos, formacao, capitao_id, perfis(nome, nome_time), escalacao_jogadores(jogador_id, reserva, luxo, entrou)")
+      .eq("rodada", rodada.numero)
+      .eq("usuario_id", timeId)
+      .maybeSingle(),
+    supabase
+      .from("scouts")
+      .select("jogador_id, valores, pontos, variacao")
+      .eq("rodada", rodada.numero)
+      .order("pontos", { ascending: false })
+      .limit(1000),
+    supabase.from("regras_pontuacao").select("sigla, descricao, pontos"),
+  ]);
   const membros = (escalacao?.escalacao_jogadores ?? []) as {
     jogador_id: number;
     reserva: boolean;
@@ -66,15 +76,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
   const membroPor = new Map(membros.map((m) => [m.jogador_id, m]));
   const dono = escalacao?.perfis as unknown as { nome: string; nome_time: string } | null;
 
-  // todos os scouts da rodada
-  const { data: scoutsData } = await supabase
-    .from("scouts")
-    .select("jogador_id, valores, pontos, variacao")
-    .eq("rodada", rodada.numero)
-    .order("pontos", { ascending: false })
-    .limit(1000);
   const scouts = (scoutsData ?? []) as Scout[];
-  const { data: regrasData } = await supabase.from("regras_pontuacao").select("sigla, descricao, pontos");
   const regras = new Map(((regrasData ?? []) as Regra[]).map((r) => [r.sigla, r]));
   const scoutPor = new Map(scouts.map((s) => [s.jogador_id, s]));
 

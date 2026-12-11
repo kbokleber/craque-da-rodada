@@ -25,10 +25,9 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // Renova a sessão e descobre se há usuário logado.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Renova a sessão (se o token venceu) e confere a assinatura localmente, sem ir ao Supabase Auth.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims.sub;
 
   const publica = ROTAS_PUBLICAS.some((r) => request.nextUrl.pathname.startsWith(r));
   if (!user && !publica) {

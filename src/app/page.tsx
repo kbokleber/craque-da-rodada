@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { minhasLigas, NOME_STATUS, partidasDaRodada, rodadaAtual } from "@/lib/dados";
+import { NOME_STATUS, partidasDaRodada } from "@/lib/dados";
 import { ListaJogos } from "@/components/ListaJogos";
 import { Contagem } from "@/components/Contagem";
 import { dataHora, moeda, pontos } from "@/lib/futebol";
@@ -17,30 +17,29 @@ export default function Inicio() {
 }
 
 async function Painel() {
-  const { supabase, perfil } = await exigirMembro();
-  const rodada = await rodadaAtual(supabase);
-
-  const { data: minha } = rodada
-    ? await supabase
-        .from("escalacoes")
-        .select("pontos, formacao, custo")
-        .eq("usuario_id", perfil.id)
-        .eq("rodada", rodada.numero)
-        .maybeSingle()
-    : { data: null };
-
-  const jogos = rodada ? await partidasDaRodada(supabase, rodada.numero) : [];
-
-  const ligas = await minhasLigas(supabase);
+  const { supabase, perfil, rodada, ligas } = await exigirMembro();
   const liga = ligas[0];
-  const { data: ranking } = liga
-    ? await supabase
-        .from("ranking_liga")
-        .select("usuario_id, nome, nome_time, pontos")
-        .eq("liga_id", liga.id)
-        .order("pontos", { ascending: false })
-        .limit(5)
-    : { data: [] };
+
+  // tudo em paralelo: uma ida ao banco em vez de quatro em fila
+  const [{ data: minha }, jogos, { data: ranking }] = await Promise.all([
+    rodada
+      ? supabase
+          .from("escalacoes")
+          .select("pontos, formacao, custo")
+          .eq("usuario_id", perfil.id)
+          .eq("rodada", rodada.numero)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    rodada ? partidasDaRodada(supabase, rodada.numero) : Promise.resolve([]),
+    liga
+      ? supabase
+          .from("ranking_liga")
+          .select("usuario_id, nome, nome_time, pontos")
+          .eq("liga_id", liga.id)
+          .order("pontos", { ascending: false })
+          .limit(5)
+      : Promise.resolve({ data: [] }),
+  ]);
 
   return (
     <div className="space-y-4">
