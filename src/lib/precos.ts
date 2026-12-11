@@ -84,15 +84,19 @@ Responda SOMENTE com JSON: {"notas": [{"nome": "nome exatamente como na lista", 
 /**
  * Define o preço de todos os atletas pela temporada anterior. Só antes de a temporada começar
  * (nenhuma rodada pontuada), ou no modo de teste. Técnicos ficam com o preço inicial padrão.
+ * Com `somente`, calcula só esses atletas (reforços da janela de transferências), a qualquer momento.
  */
-export async function definirPrecosIniciais() {
+export async function definirPrecosIniciais(somente?: number[]) {
   const db = createAdminClient();
   const { data: config } = await db.from("configuracao").select("*").eq("id", 1).single();
   const modoTeste = Boolean(config?.modo_teste);
   const temporada = Number((modoTeste && config?.temporada_teste) || config?.temporada || new Date().getFullYear());
   const padrao = Number(config?.preco_inicial ?? 5);
 
-  if (!modoTeste) {
+  const alvo = somente ? new Set(somente) : null;
+  // na reprise o cálculo completo roda logo depois da importação: não precisa precificar os novos aqui
+  if (alvo && (alvo.size === 0 || modoTeste)) return { temporadaBase: 0, jogadores: 0, comHistorico: 0, pelaIa: 0, menor: 0, mediana: 0, maior: 0, avisos: [] };
+  if (!modoTeste && !alvo) {
     const { count } = await db.from("rodadas").select("numero", { count: "exact", head: true }).eq("status", "pontuada");
     if (count) throw new Error("A temporada já começou: os preços agora mudam pela pontuação de cada rodada.");
   }
@@ -134,6 +138,7 @@ export async function definirPrecosIniciais() {
   const precos = new Map<number, number>();
   const semHistorico = new Map<number, JogadorDb[]>();
   for (const j of lista) {
+    if (alvo && !alvo.has(j.id)) continue;
     const h = porJogo.get(j.id);
     const base = mediaPosicao.get(j.posicao) ?? 1.5;
     if (h) {
@@ -179,7 +184,7 @@ export async function definirPrecosIniciais() {
   return {
     temporadaBase: anterior,
     jogadores: precos.size,
-    comHistorico: porJogo.size,
+    comHistorico: [...precos.keys()].filter((id) => porJogo.has(id)).length,
     pelaIa,
     menor: valores[0] ?? 0,
     mediana: valores[Math.floor(valores.length / 2)] ?? 0,

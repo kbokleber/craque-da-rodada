@@ -335,7 +335,9 @@ export async function importarElencosApi(): Promise<Resultado> {
     const r = await importarElencos();
     revalidatePath("/admin/jogadores");
     return ok(
-      `${r.jogadores} jogadores de ${r.clubes} clube(s) importados (fonte: ${r.fonte}). Confira as posições: lateral e zagueiro às vezes se confundem.`,
+      `${r.jogadores} jogadores de ${r.clubes} clube(s) importados (fonte: ${r.fonte}).` +
+        ("novosIds" in r ? ` ${r.novosIds.length} novo(s) com preço pela fórmula; ${r.saidas} saíram do mercado.` : "") +
+        " Confira as posições: lateral e zagueiro às vezes se confundem.",
     );
   } catch (e) {
     return erro(`${(e as Error).message} O que já foi importado ficou salvo; rode de novo para continuar.`);
