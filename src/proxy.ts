@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const ROTAS_PUBLICAS = ["/login", "/auth", "/convite", "/api/sincronizar"];
 
-export async function proxy(request: NextRequest) {
+async function proxyInterno(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -36,6 +36,23 @@ export async function proxy(request: NextRequest) {
   }
 
   return response;
+}
+
+/** O Next 16 não chama o onRequestError para erros do proxy em Node; reporta aqui e relança. */
+export async function proxy(request: NextRequest) {
+  try {
+    return await proxyInterno(request);
+  } catch (erro) {
+    if (process.env.GLITCHTIP_DSN) {
+      try {
+        const { capturarErroDeRequisicao } = await import("./lib/monitoramento");
+        await capturarErroDeRequisicao(erro, { method: request.method }, { routePath: "/proxy", routeType: "proxy" });
+      } catch {
+        // Monitoramento nunca derruba o app.
+      }
+    }
+    throw erro;
+  }
 }
 
 export const config = {
