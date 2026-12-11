@@ -22,7 +22,7 @@ export const FORMACOES: Record<string, Record<Posicao, number>> = {
   "5-4-1": { GOL: 1, ZAG: 3, LAT: 2, MEI: 4, ATA: 1, TEC: 1 },
 };
 
-export type Clube = { id: number; nome: string; sigla: string; cor: string };
+export type Clube = { id: number; nome: string; sigla: string; cor: string; escudo_url?: string | null };
 
 export type Jogador = {
   id: number;
@@ -31,6 +31,7 @@ export type Jogador = {
   preco: number;
   clube_id: number;
   ativo: boolean;
+  espn_id?: number | null;
 };
 
 export type Rodada = {
