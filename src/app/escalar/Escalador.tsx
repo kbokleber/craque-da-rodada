@@ -113,6 +113,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   const [clubeFiltro, setClubeFiltro] = useState<number | "">("");
   const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, iniciar] = useTransition();
+  const [confirmarLimpar, setConfirmarLimpar] = useState(false);
 
   const vagas = FORMACOES[formacao];
   const escalados = POSICOES.flatMap((p) => lugares[p].filter((x): x is number => x !== null));
@@ -189,6 +190,17 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   };
   const posBanco = POS_BANCO.filter((p) => vagas[p] > 0);
   const reservas = posBanco.map((p) => banco[p]).filter((x): x is number => !!x);
+
+  // Tira todo mundo: titulares, técnico, reservas, capitão e reserva de luxo
+  function limparTime() {
+    setLugares(distribuir([], vagas, porId));
+    setBanco({});
+    setCapitao(null);
+    setLuxo(null);
+    setSelecionado(null);
+    setConfirmarLimpar(false);
+    setMensagem({ ok: true, texto: "Time removido. Escale de novo e salve para valer nesta rodada." });
+  }
 
   function salvar() {
     if (!completo) return setMensagem({ ok: false, texto: "Complete todas as posições." });
@@ -406,13 +418,52 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
         mesmo que o titular mais caro da posição.
       </p>
 
-      <button className="botao w-full" onClick={salvar} disabled={salvando}>
-        {salvando ? "Salvando..." : "Salvar time"}
-      </button>
+      <div className="flex gap-2">
+        {(escalados.length > 0 || reservas.length > 0) && (
+          <button className="botao-sec shrink-0 text-red-300" onClick={() => setConfirmarLimpar(true)}>
+            Limpar time
+          </button>
+        )}
+        <button className="botao flex-1" onClick={salvar} disabled={salvando}>
+          {salvando ? "Salvando..." : "Salvar time"}
+        </button>
+      </div>
       {mensagem && (
         <p className={mensagem.ok ? "text-verde" : "text-red-400"} role="status">
           {mensagem.texto}
         </p>
+      )}
+
+      {/* Confirmação para remover o time inteiro */}
+      {confirmarLimpar && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-6"
+          onClick={() => setConfirmarLimpar(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="titulo-limpar"
+            className="w-full max-w-sm rounded-2xl border border-borda bg-background p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="titulo-limpar" className="text-lg font-bold">
+              Remover o time inteiro?
+            </h2>
+            <p className="mt-2 text-sm opacity-80">
+              Saem os {escalados.length} titulares (com o técnico) e os {reservas.length} reservas, além do capitão e do
+              reserva de luxo. O time só muda de verdade quando você salvar a nova escalação.
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button className="botao-sec" onClick={() => setConfirmarLimpar(false)} autoFocus>
+                Cancelar
+              </button>
+              <button className="botao bg-red-500! text-white!" onClick={limparTime}>
+                Remover tudo
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Ações do jogador escolhido */}
