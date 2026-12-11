@@ -476,8 +476,8 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
       </div>
 
       <p className="text-center text-xs leading-relaxed opacity-70">
-        Toque num jogador para escolher o capitão (<span className="font-bold text-destaque">C</span>), que pontua em
-        dobro. No banco, escolha o reserva de luxo (<span className="text-sky-300">★</span>): se todos os titulares da
+        Toque num jogador para escolher o capitão (<span className="font-bold text-destaque">C</span>), que vale 1,5
+        vez a pontuação. No banco, escolha o reserva de luxo (<span className="text-sky-300">★</span>): se todos os titulares da
         posição jogarem, ele entra no lugar do que pontuou menos, caso faça mais pontos. Cada reserva custa no máximo o
         mesmo que o titular mais caro da posição.
       </p>

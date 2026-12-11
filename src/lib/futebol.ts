@@ -2,6 +2,9 @@ export type Posicao = "GOL" | "LAT" | "ZAG" | "MEI" | "ATA" | "TEC";
 
 export const POSICOES: Posicao[] = ["GOL", "LAT", "ZAG", "MEI", "ATA", "TEC"];
 
+// Multiplicador do capitão (precisa bater com pontuar_rodada_sistema() no banco).
+export const MULT_CAPITAO = 1.5;
+
 export const NOME_POSICAO: Record<Posicao, string> = {
   GOL: "Goleiro",
   LAT: "Lateral",
