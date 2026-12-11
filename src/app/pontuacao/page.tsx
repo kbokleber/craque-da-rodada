@@ -115,6 +115,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         new Map(scouts.map((s) => [s.jogador_id, Number(s.pontos)])),
       );
 
+  // reserva que entrou -> titular da mesma posição que não contou (o capitão por último)
+  const substituto = new Map<number, JogadorRodada>();
+  for (const r of reservas.filter((x) => contam.has(x.id))) {
+    const sai = titulares
+      .filter((t) => t.posicao === r.posicao && !contam.has(t.id) && !substituto.has(t.id))
+      .sort((a, b) => Number(a.id === escalacao?.capitao_id) - Number(b.id === escalacao?.capitao_id) || a.id - b.id)[0];
+    if (sai) substituto.set(sai.id, r);
+  }
+  const entraram = new Set([...substituto.values()].map((r) => r.id));
+  const banco = reservas.filter((r) => !entraram.has(r.id));
+
   return (
     <div className="space-y-4">
       <h1 className="titulo">Pontuação</h1>
@@ -156,24 +167,44 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         </div>
         {!escalacao && <p className="p-6 text-center text-sm opacity-70">Nenhum time escalado nesta rodada.</p>}
         <ul className="divide-y divide-borda">
-          {titulares.map((j) => (
-            <LinhaJogador
-              key={j.id}
-              jogador={j}
-              scout={scoutPor.get(j.id)}
-              capitao={j.id === escalacao?.capitao_id}
-              regras={regras}
-              situacao={contam.has(j.id) ? undefined : scoutPor.has(j.id) ? "saiu para o reserva de luxo" : undefined}
-            />
-          ))}
+          {titulares.map((j) => {
+            const r = substituto.get(j.id);
+            const titular = (
+              <LinhaJogador
+                key={j.id}
+                jogador={j}
+                scout={scoutPor.get(j.id)}
+                capitao={j.id === escalacao?.capitao_id}
+                regras={regras}
+                fora={!contam.has(j.id)}
+                situacao={
+                  r ? (scoutPor.has(j.id) ? "trocado pelo reserva de luxo" : "substituído") : undefined
+                }
+              />
+            );
+            if (!r) return titular;
+            // o reserva que entrou aparece no lugar do titular, com o titular logo abaixo, apagado
+            return [
+              <LinhaJogador
+                key={r.id}
+                jogador={r}
+                scout={scoutPor.get(r.id)}
+                capitao={false}
+                regras={regras}
+                luxo={!!membroPor.get(r.id)?.luxo}
+                noLugarDe={j.nome}
+              />,
+              titular,
+            ];
+          })}
         </ul>
-        {reservas.length > 0 && (
+        {banco.length > 0 && (
           <>
             <div className="border-t border-borda bg-black/20 px-4 py-1.5 text-xs font-bold uppercase tracking-wide opacity-70">
               Reservas
             </div>
             <ul className="divide-y divide-borda">
-              {reservas.map((j) => (
+              {banco.map((j) => (
                 <LinhaJogador
                   key={j.id}
                   jogador={j}
@@ -181,6 +212,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                   capitao={false}
                   regras={regras}
                   luxo={!!membroPor.get(j.id)?.luxo}
+                  fora={!contam.has(j.id)}
                   situacao={contam.has(j.id) ? "entrou" : "ficou no banco"}
                 />
               ))}
@@ -230,6 +262,8 @@ function LinhaJogador({
   regras,
   luxo = false,
   situacao,
+  fora = false,
+  noLugarDe,
 }: {
   jogador: JogadorRodada;
   scout?: Scout;
@@ -237,8 +271,11 @@ function LinhaJogador({
   regras: Map<string, Regra>;
   luxo?: boolean;
   situacao?: string;
+  /** não contou pontos para o time (fica apagado) */
+  fora?: boolean;
+  /** reserva que entrou: nome do titular que ele substituiu */
+  noLugarDe?: string;
 }) {
-  const fora = situacao && situacao !== "entrou";
   const valores = Object.entries(scout?.valores ?? {}).filter(([, v]) => Number(v) > 0);
   const base = Number(scout?.pontos ?? 0);
   const pts = base * (capitao ? MULT_CAPITAO : 1);
@@ -270,6 +307,9 @@ function LinhaJogador({
               {capitao && <span className="ml-1 rounded bg-destaque px-1 text-[10px] text-black">C ×1,5</span>}
               {luxo && <span className="ml-1 rounded bg-sky-400 px-1 text-[10px] text-black">★ luxo</span>}
             </div>
+            {noLugarDe && (
+              <div className="truncate text-xs font-semibold text-verde">⇄ entrou no lugar de {noLugarDe}</div>
+            )}
             <div className="truncate text-xs opacity-60">
               {jogador.clubes?.sigla ?? ""}
               {!scout && " · não jogou"}
