@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
         const r = await buscarScoutsRodada(rodada.numero);
         // todos os jogos terminaram e os scouts chegaram: pontua sozinho
         let pontuada = false;
-        if (r.jogos > 0 && r.pendentes === 0) {
+        if (r.jogos > 0 && r.pendentes === 0 && r.jogadores > 0) {
           const { error } = await db.rpc("pontuar_rodada_sistema", { p_numero: rodada.numero });
           if (error) throw new Error(error.message);
           pontuada = true;
