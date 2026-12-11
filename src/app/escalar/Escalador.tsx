@@ -616,7 +616,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{j.nome}</div>
                       <div className="truncate text-xs opacity-70">
-                        {clube?.sigla} · {clube?.nome}
+                        {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
                       </div>
                     </div>
                     <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>

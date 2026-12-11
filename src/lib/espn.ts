@@ -491,6 +491,13 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
  * cada clube sem técnico ganha um "Técnico do Clube", que pontua pelo resultado do time.
  * Laterais são descobertos pelo último jogo de cada time.
  */
+/** Jogos disputados na temporada, pelas estatísticas do elenco da ESPN (0 quando não há). */
+function jogosNaTemporada(estatisticas?: { splits?: { categories?: { stats?: { name: string; value: number }[] }[] } }) {
+  for (const c of estatisticas?.splits?.categories ?? [])
+    for (const st of c.stats ?? []) if (st.name === "appearances") return Math.max(0, Math.round(Number(st.value) || 0));
+  return 0;
+}
+
 export async function importarElencosEspn() {
   const { db, temporada, preco } = await contexto();
   const eventos = await jogosDaTemporada(temporada);
@@ -525,7 +532,14 @@ export async function importarElencosEspn() {
   let jogadores = 0;
   for (const [espnTime, clubeId] of porEspn) {
     const elenco = await get<{
-      athletes?: { id: string; displayName: string; shortName?: string; fullName?: string; position?: { abbreviation?: string } }[];
+      athletes?: {
+        id: string;
+        displayName: string;
+        shortName?: string;
+        fullName?: string;
+        position?: { abbreviation?: string };
+        statistics?: { splits?: { categories?: { stats?: { name: string; value: number }[] }[] } };
+      }[];
     }>(
       `/teams/${espnTime}/roster`,
     );
@@ -533,20 +547,27 @@ export async function importarElencosEspn() {
     if (!atletas.length) continue;
 
     const novos = [];
+    const jogosExistentes: { id: number; jogos: number }[] = [];
     for (const a of atletas) {
       const espnId = Number(a.id);
+      const jogos = jogosNaTemporada(a.statistics);
       let posicao: Posicao = POSICAO_ELENCO[a.position?.abbreviation ?? ""] ?? "MEI";
       if (posicao === "ZAG" && laterais.has(espnId)) posicao = "LAT";
       const existente = await indice.achar(clubeId, espnId, [a.displayName, a.fullName ?? "", a.shortName ?? ""]);
       if (existente) {
-        // quem já existe só ganha o vínculo (e vira lateral se for o caso); preço fica como está
+        // quem já existe só ganha o vínculo, os jogos (e vira lateral se for o caso); preço fica como está
+        jogosExistentes.push({ id: existente.id, jogos });
         if (existente.posicao === "ZAG" && posicao === "LAT") {
           await db.from("jogadores").update({ posicao: "LAT" }).eq("id", existente.id);
           existente.posicao = "LAT";
         }
       } else {
-        novos.push({ nome: a.displayName, clube_id: clubeId, posicao, preco, espn_id: espnId });
+        novos.push({ nome: a.displayName, clube_id: clubeId, posicao, preco, espn_id: espnId, jogos });
       }
+    }
+    if (jogosExistentes.length) {
+      const { error } = await db.rpc("definir_jogos", { p_jogos: jogosExistentes });
+      if (error) throw new ErroEspn(error.message);
     }
     if (novos.length) {
       const unicos = [...new Map(novos.map((n) => [n.nome, n])).values()];

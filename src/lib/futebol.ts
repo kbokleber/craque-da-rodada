@@ -32,6 +32,8 @@ export type Jogador = {
   clube_id: number;
   ativo: boolean;
   espn_id?: number | null;
+  /** jogos disputados na temporada */
+  jogos?: number;
 };
 
 export type Rodada = {
