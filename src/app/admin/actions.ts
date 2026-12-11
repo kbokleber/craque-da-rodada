@@ -168,8 +168,35 @@ export async function fecharRodada(numero: number) {
   revalidatePath("/", "layout");
 }
 
+/** Quantos jogadores de linha (não técnicos) têm scouts na rodada. */
+async function scoutsDaRodada(supabase: Awaited<ReturnType<typeof exigirAdmin>>["supabase"], numero: number) {
+  const { count } = await supabase
+    .from("scouts")
+    .select("jogador_id, jogadores!inner(posicao)", { count: "exact", head: true })
+    .eq("rodada", numero)
+    .neq("jogadores.posicao", "TEC");
+  return count ?? 0;
+}
+
 export async function pontuarRodada(numero: number): Promise<Resultado> {
   const { supabase } = await exigirAdmin();
+  // nunca pontua uma rodada sem scouts: tenta buscar na ESPN antes e, se não vier nada, não pontua
+  if ((await scoutsDaRodada(supabase, numero)) === 0) {
+    try {
+      const { buscarScoutsRodada } = await import("@/lib/fontes");
+      await buscarScoutsRodada(numero);
+    } catch (e) {
+      console.warn("[pontuar] não consegui buscar os scouts:", (e as Error).message);
+    }
+    if ((await scoutsDaRodada(supabase, numero)) === 0) {
+      const { data: cfg } = await supabase.from("configuracao").select("modo_teste").eq("id", 1).single();
+      return erro(
+        cfg?.modo_teste
+          ? `A rodada ${numero} não tem scouts. No modo de teste, use "Simular próxima rodada" na tela de testes: ele revela os placares, busca os scouts reais e pontua.`
+          : `A rodada ${numero} ainda não tem scouts. Busque os scouts (ou espere os jogos terminarem) antes de pontuar.`,
+      );
+    }
+  }
   const { error } = await supabase.rpc("pontuar_rodada", { p_numero: numero });
   if (error) return erro(error.message);
   revalidatePath("/", "layout");
