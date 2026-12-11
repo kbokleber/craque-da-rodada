@@ -1,9 +1,20 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { MULT_CAPITAO, NOME_POSICAO, POSICOES, pontos, quemPontua, type MembroTime, type Posicao } from "@/lib/futebol";
+import {
+  moeda,
+  MULT_CAPITAO,
+  NOME_POSICAO,
+  POSICOES,
+  pontos,
+  quemPontua,
+  variacaoPrevista,
+  type MembroTime,
+  type Posicao,
+} from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
+import { AtualizarSozinho } from "@/components/AtualizarSozinho";
 
 export default function PontuacaoPage({ searchParams }: PageProps<"/pontuacao">) {
   return (
@@ -17,6 +28,7 @@ type JogadorRodada = {
   id: number;
   nome: string;
   posicao: Posicao;
+  preco: number;
   clubes: { sigla: string } | null;
 };
 type Scout = { jogador_id: number; valores: Record<string, number>; pontos: number; variacao: number };
@@ -83,7 +95,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
 
   const idsJogadores = [...new Set([...idsTime, ...scouts.map((s) => s.jogador_id)])];
   const { data: jogadoresData } = idsJogadores.length
-    ? await supabase.from("jogadores").select("id, nome, posicao, clubes(sigla)").in("id", idsJogadores)
+    ? await supabase.from("jogadores").select("id, nome, posicao, preco, clubes(sigla)").in("id", idsJogadores)
     : { data: [] };
   const jogadores = new Map(((jogadoresData ?? []) as unknown as JogadorRodada[]).map((j) => [j.id, j]));
 
@@ -115,6 +127,15 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         new Map(scouts.map((s) => [s.jogador_id, Number(s.pontos)])),
       );
 
+  // valorização (PRO): na rodada pontuada, a que foi aplicada; ao vivo, a prevista pelos pontos parciais
+  const pro = !!perfil.pro;
+  const variacaoDe = (j: JogadorRodada) => {
+    const s = scoutPor.get(j.id);
+    if (!s) return 0;
+    return pontuada ? Number(s.variacao) : variacaoPrevista(Number(j.preco), Number(s.pontos));
+  };
+  const valorizacaoTime = doTime.filter((j) => contam.has(j.id)).reduce((t, j) => t + variacaoDe(j), 0);
+
   // reserva que entrou -> titular da mesma posição que não contou (o capitão por último)
   const substituto = new Map<number, JogadorRodada>();
   for (const r of reservas.filter((x) => contam.has(x.id))) {
@@ -129,7 +150,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
 
   return (
     <div className="space-y-4">
-      <h1 className="titulo">Pontuação</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="titulo">Pontuação</h1>
+        <Link href="/parciais" className="botao-sec shrink-0 px-3 py-1.5 text-sm">
+          👥 Parciais com amigos{pro ? "" : " 🔒"}
+        </Link>
+      </div>
 
       <SeletorAbas
         titulo="Rodada"
@@ -139,9 +165,11 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
       />
       {!pontuada && (
         <p className="text-xs opacity-70">
-          Rodada em andamento: os pontos aparecem conforme os jogos terminam e podem mudar até a rodada ser fechada.
+          Rodada em andamento: os pontos são parciais, atualizam sozinhos durante os jogos e podem mudar até a rodada
+          ser fechada.
         </p>
       )}
+      {!pontuada && <AtualizarSozinho segundos={60} />}
 
       <section className="cartao p-0">
         <div className="flex items-center justify-between border-b border-borda px-4 py-3">
@@ -150,6 +178,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
               {timeId === perfil.id ? "Meu time" : dono?.nome_time || dono?.nome || "Time"}
             </div>
             {escalacao && <div className="text-xs opacity-60">{escalacao.formacao}</div>}
+            {escalacao &&
+              (pro ? (
+                <div
+                  className={`text-xs font-semibold ${valorizacaoTime > 0 ? "text-verde" : valorizacaoTime < 0 ? "text-red-400" : "opacity-70"}`}
+                >
+                  {pontuada ? "Valorização" : "Valorização ao vivo"}: {valorizacaoTime > 0 ? "▲ +" : valorizacaoTime < 0 ? "▼ −" : ""}
+                  {moeda(Math.abs(valorizacaoTime))}
+                </div>
+              ) : (
+                <div className="text-xs opacity-50">🔒 Valorização ao vivo: recurso PRO</div>
+              ))}
           </div>
           {escalacao && (
             <span className="text-lg font-bold text-destaque">
@@ -178,6 +217,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                 scout={scoutPor.get(r.id)}
                 capitao={false}
                 regras={regras}
+                variacao={pro ? variacaoDe : undefined}
                 luxo={!!membroPor.get(r.id)?.luxo}
                 noLugarDe={j.nome}
               />
@@ -188,6 +228,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                 scout={scoutPor.get(j.id)}
                 capitao={j.id === escalacao?.capitao_id}
                 regras={regras}
+                variacao={pro ? variacaoDe : undefined}
               />
             );
           })}
@@ -207,6 +248,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                     scout={scoutPor.get(j.id)}
                     capitao={j.id === escalacao?.capitao_id}
                     regras={regras}
+                    variacao={pro ? variacaoDe : undefined}
                     fora
                     situacao={scoutPor.has(j.id) ? `trocado por ${r.nome} (luxo)` : `saiu para ${r.nome}`}
                   />
@@ -228,6 +270,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
                   scout={scoutPor.get(j.id)}
                   capitao={false}
                   regras={regras}
+                  variacao={pro ? variacaoDe : undefined}
                   luxo={!!membroPor.get(j.id)?.luxo}
                   fora={!contam.has(j.id)}
                   situacao={contam.has(j.id) ? "entrou" : "ficou no banco"}
@@ -259,7 +302,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         </div>
         <ul className="divide-y divide-borda">
           {destaque.map(({ s, j }) => (
-            <LinhaJogador key={j.id} jogador={j} scout={s} capitao={false} regras={regras} />
+            <LinhaJogador key={j.id} jogador={j} scout={s} capitao={false} regras={regras} variacao={pro ? variacaoDe : undefined} />
           ))}
           {destaque.length === 0 && (
             <li className="p-6 text-center text-sm opacity-70">Os pontos dos atletas aparecem depois dos jogos.</li>
@@ -281,6 +324,7 @@ function LinhaJogador({
   situacao,
   fora = false,
   noLugarDe,
+  variacao,
 }: {
   jogador: JogadorRodada;
   scout?: Scout;
@@ -292,6 +336,8 @@ function LinhaJogador({
   fora?: boolean;
   /** reserva que entrou: nome do titular que ele substituiu */
   noLugarDe?: string;
+  /** PRO: quanto o preço muda (prevista ao vivo, aplicada depois de pontuada) */
+  variacao?: (j: JogadorRodada) => number;
 }) {
   const valores = Object.entries(scout?.valores ?? {}).filter(([, v]) => Number(v) > 0);
   const base = Number(scout?.pontos ?? 0);
@@ -333,7 +379,10 @@ function LinhaJogador({
               {situacao && ` · ${situacao}`}
             </div>
           </div>
-          <span className={`font-bold ${pts < 0 ? "text-red-400" : "text-destaque"}`}>{scout ? pontos(pts) : "–"}</span>
+          <span className="text-right">
+            <span className={`block font-bold ${pts < 0 ? "text-red-400" : "text-destaque"}`}>{scout ? pontos(pts) : "–"}</span>
+            {scout && variacao && <Variacao valor={variacao(jogador)} />}
+          </span>
           {scout && <span className="text-xs opacity-50 transition group-open:rotate-180">▾</span>}
         </summary>
         {scout && (
@@ -385,5 +434,15 @@ function Aba({ href, ativa, children }: { href: string; ativa: boolean; children
     >
       {children}
     </Link>
+  );
+}
+
+function Variacao({ valor }: { valor: number }) {
+  if (!valor) return <span className="block text-[10px] opacity-50">F$ 0,00</span>;
+  return (
+    <span className={`block whitespace-nowrap text-[10px] font-semibold ${valor > 0 ? "text-verde" : "text-red-400"}`}>
+      {valor > 0 ? "▲ +" : "▼ −"}
+      {moeda(Math.abs(valor))}
+    </span>
   );
 }

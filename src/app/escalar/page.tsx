@@ -92,6 +92,7 @@ async function Conteudo() {
           patrimonio={Number(perfil.patrimonio)}
           nomeTime={perfil.nome_time}
           camisa={perfil.camisa ?? CAMISA_PADRAO}
+          pro={!!perfil.pro}
           inicial={
             anterior
               ? {

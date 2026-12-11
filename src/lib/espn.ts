@@ -342,7 +342,7 @@ async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: nu
     .from("partidas")
     .select("mandante_id, visitante_id, data_hora, status")
     .eq("rodada", rodada);
-  if (!partidas?.length) return { daRodada: [] as Evento[], pendentes: 0, porEspn: new Map<number, number>() };
+  if (!partidas?.length) return { daRodada: [] as Evento[], pendentes: 0, porEspn: new Map<number, number>(), aoVivo: [] as Evento[] };
 
   const eventos = await jogosDaTemporada(temporada);
   const porEspn = await mapearClubes(db, eventos);
@@ -350,6 +350,7 @@ async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: nu
 
   // acha o jogo da ESPN de cada partida da rodada (mesmo mandante e visitante, data mais próxima)
   const daRodada: Evento[] = [];
+  const aoVivo: Evento[] = [];
   let pendentes = 0;
   for (const p of partidas) {
     const casa = espnDoClube.get(p.mandante_id);
@@ -367,10 +368,13 @@ async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: nu
     )[0];
     const status = evento?.competitions[0]?.status.type;
     if (evento && status?.completed && !FORA_DA_RODADA.includes(status.name)) daRodada.push(evento);
-    else if (!FORA_DA_RODADA.includes(status?.name ?? "") && !["POSTPONED", "CANCELLED", "SUSPENDED"].includes(p.status))
+    else if (!FORA_DA_RODADA.includes(status?.name ?? "") && !["POSTPONED", "CANCELLED", "SUSPENDED"].includes(p.status)) {
       pendentes++;
+      // jogo rolando (ou no intervalo): a ESPN já traz os números parciais de cada atleta
+      if (evento && status?.state === "in") aoVivo.push(evento);
+    }
   }
-  return { daRodada, pendentes, porEspn };
+  return { daRodada, pendentes, porEspn, aoVivo };
 }
 
 /**
@@ -380,8 +384,10 @@ async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: nu
 export async function buscarScoutsRodadaEspn(rodada: number) {
   const { db, temporada, preco } = await contexto();
 
-  const { daRodada, pendentes, porEspn } = await eventosDaRodada(db, rodada, temporada);
-  if (daRodada.length === 0) return { jogos: 0, jogadores: 0, pendentes };
+  const { daRodada: encerrados, pendentes, porEspn, aoVivo } = await eventosDaRodada(db, rodada, temporada);
+  // jogos encerrados e, para as parciais, os que estão rolando agora
+  const daRodada = [...encerrados, ...aoVivo];
+  if (daRodada.length === 0) return { jogos: 0, jogadores: 0, pendentes, aoVivo: 0 };
 
   const indice = await indiceJogadores(db);
 
@@ -389,6 +395,7 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
 
   for (const evento of daRodada) {
     const resumo = await get<Resumo>(`/summary?event=${evento.id}`);
+    const encerrado = encerrados.includes(evento);
     const placar = new Map(
       evento.competitions[0].competitors.map((c) => [Number(c.team.id), Number(c.score ?? 0)]),
     );
@@ -471,7 +478,8 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
           r.GS = st.goalsConceded ?? 0;
           if (a.athlete.id === goleiroEmCampo) r.DP = penaltisDefendidos;
         }
-        if (["GOL", "ZAG", "LAT"].includes(posicao) && sofridos === 0 && minutos >= 60) r.SG = 1;
+        // sem sofrer gol só conta com o jogo encerrado (nas parciais ainda pode levar gol)
+        if (["GOL", "ZAG", "LAT"].includes(posicao) && sofridos === 0 && minutos >= 60 && encerrado) r.SG = 1;
 
         linhas.set(jogador.id, {
           rodada,
@@ -488,7 +496,7 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
     const { error } = await db.from("scouts").upsert([...linhas.values()], { onConflict: "rodada,jogador_id" });
     if (error) throw new ErroEspn(error.message);
   }
-  return { jogos: daRodada.length, jogadores: linhas.size, pendentes };
+  return { jogos: encerrados.length, jogadores: linhas.size, pendentes, aoVivo: aoVivo.length };
 }
 
 /**

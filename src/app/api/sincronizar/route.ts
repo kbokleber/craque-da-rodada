@@ -8,7 +8,8 @@ import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
  *   /api/sincronizar           → calendário e placares (football-data.org, grátis)
  *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (ESPN grátis; API-Football de reserva)
- *                                e pontua a rodada sozinho quando todos os jogos terminaram
+ *                                e pontua a rodada sozinho quando todos os jogos terminaram. Com jogo rolando, grava as
+ *                                parciais ao vivo (rode a cada 2 a 5 minutos durante a rodada)
  *   /api/sincronizar?elencos=1 → também relê os elencos da ESPN (no máximo 1 vez por dia): reforços entram com
  *                                preço pela fórmula, transferidos mudam de clube e quem saiu da Série A deixa o mercado
  *   /api/sincronizar?provaveis=1 → também atualiza os prováveis da próxima rodada (suspensos, notícias via Gemini,
@@ -39,6 +40,10 @@ export async function GET(request: NextRequest) {
           const { error } = await db.rpc("pontuar_rodada_sistema", { p_numero: rodada.numero });
           if (error) throw new Error(error.message);
           pontuada = true;
+        } else if (r.jogadores > 0) {
+          // rodada rolando: atualiza as parciais (pontos dos atletas e do técnico) para quem acompanha ao vivo
+          const { error } = await db.rpc("atualizar_parciais", { p_numero: rodada.numero });
+          if (error) console.warn("[parciais]", error.message);
         }
         scouts = { rodada: rodada.numero, ...r, pontuada };
       }

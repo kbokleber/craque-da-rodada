@@ -5,6 +5,19 @@ export const POSICOES: Posicao[] = ["GOL", "LAT", "ZAG", "MEI", "ATA", "TEC"];
 // Multiplicador do capitão (precisa bater com pontuar_rodada_sistema() no banco).
 export const MULT_CAPITAO = 1.5;
 
+/**
+ * Pontos que o atleta precisa fazer para valorizar (precisa bater com minimo_valorizar() no banco).
+ * Segue a fórmula do preço inicial (preço = 2 + 2,2 × pontos por jogo): quem é caro precisa render mais.
+ */
+export function minimoParaValorizar(preco: number) {
+  return Math.max(Math.round(((preco - 2) / 2.2) * 10) / 10, 0);
+}
+
+/** Quanto o preço muda com esses pontos (mesma conta de pontuar_rodada_sistema(); preço mínimo F$ 1). */
+export function variacaoPrevista(preco: number, pts: number) {
+  return Math.round((Math.max(preco + (pts - minimoParaValorizar(preco)) * 0.25, 1) - preco) * 100) / 100;
+}
+
 export const NOME_POSICAO: Record<Posicao, string> = {
   GOL: "Goleiro",
   LAT: "Lateral",
@@ -69,6 +82,8 @@ export type Perfil = {
   patrimonio: number;
   is_admin: boolean;
   inscricao_paga: boolean;
+  /** tem o plano PRO (admin sempre tem) */
+  pro?: boolean;
 };
 
 export function moeda(v: number | string | null | undefined) {

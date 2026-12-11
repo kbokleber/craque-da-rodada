@@ -5,6 +5,7 @@ import { Avatar, fotoEspn } from "@/components/Avatar";
 import { Camisa } from "@/components/Camisa";
 import {
   FORMACOES,
+  minimoParaValorizar,
   moeda,
   NOME_POSICAO,
   pontos,
@@ -23,6 +24,8 @@ type Props = {
   patrimonio: number;
   nomeTime: string;
   camisa: TipoCamisa;
+  /** plano PRO: mostra o mínimo de pontos para cada atleta valorizar */
+  pro: boolean;
   inicial: { formacao: string; capitao: number; jogadores: number[]; reservas: number[]; luxo: number | null } | null;
 };
 
@@ -89,7 +92,7 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
-export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, inicial }: Props) {
+export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, pro, inicial }: Props) {
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
   const clubePorId = useMemo(() => new Map(clubes.map((c) => [c.id, c])), [clubes]);
 
@@ -550,6 +553,15 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   {NOME_POSICAO[jogadorSel.posicao]} · {clubePorId.get(jogadorSel.clube_id)?.nome} ·{" "}
                   {moeda(jogadorSel.preco)}
                 </div>
+                <div className="mt-1 text-xs">
+                  {pro ? (
+                    <>
+                      Para valorizar precisa de mais de <b>{pontos(minimoParaValorizar(jogadorSel.preco))}</b> pontos
+                    </>
+                  ) : (
+                    <span className="opacity-60">🔒 Mínimo para valorizar: recurso PRO</span>
+                  )}
+                </div>
                 {jogadorSel.status && (
                   <div className="mt-1 flex items-center gap-1.5 text-xs">
                     {selo(jogadorSel)}
@@ -708,6 +720,15 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                           {pontos(Math.abs(j.variacao))}
                         </div>
                       )}
+                      {pro ? (
+                          <div className="whitespace-nowrap text-[11px] opacity-70" title="Pontos para valorizar">
+                            mín. {pontos(minimoParaValorizar(j.preco))}
+                          </div>
+                        ) : (
+                          <div className="whitespace-nowrap text-[10px] opacity-50" title="Mínimo para valorizar: recurso PRO">
+                            mín. 🔒 PRO
+                          </div>
+                        )}
                     </div>
                     <button
                       onClick={() => escalar(j)}
