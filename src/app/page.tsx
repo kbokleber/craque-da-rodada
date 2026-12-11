@@ -47,7 +47,10 @@ async function Painel() {
         <Camisa camisa={perfil.camisa} tamanho={64} />
         <div>
           <p className="text-sm opacity-70">Olá, {perfil.nome || "craque"}!</p>
-          <h1 className="text-2xl font-bold">{perfil.nome_time}</h1>
+          <h1 className="text-2xl font-bold">
+            {perfil.nome_time}
+            {perfil.pro && <span className="ml-2 align-middle rounded bg-sky-400 px-1.5 text-xs text-black">PRO</span>}
+          </h1>
           <p className="text-sm text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>
         </div>
       </header>

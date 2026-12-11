@@ -23,6 +23,14 @@ async function Conteudo() {
         <p>{perfil.email}</p>
         <p className="text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>
         {perfil.is_admin && <p className="text-destaque">Você é admin da liga</p>}
+        {perfil.pro ? (
+          <p className="text-sky-400">
+            ⭐ Plano PRO ativo{perfil.is_admin ? " (incluído para admin)" : ""}: mínimo para valorizar, valorização ao vivo e
+            parciais com amigos.
+          </p>
+        ) : (
+          <p className="opacity-70">Sem plano PRO. Fale com o admin para liberar.</p>
+        )}
       </div>
       <FormPerfil
         nome={perfil.nome}
