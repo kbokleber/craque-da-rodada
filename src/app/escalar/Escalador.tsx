@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { Avatar, fotoEspn } from "@/components/Avatar";
 import { Camisa } from "@/components/Camisa";
 import {
   FORMACOES,
@@ -23,6 +24,16 @@ type Props = {
   inicial: { formacao: string; capitao: number; jogadores: number[]; reservas: number[]; luxo: number | null } | null;
 };
 
+// Cor da etiqueta de cada posição (banco e laterais)
+const COR_POSICAO: Record<Posicao, string> = {
+  GOL: "#f59e0b",
+  LAT: "#34d399",
+  ZAG: "#60a5fa",
+  MEI: "#c084fc",
+  ATA: "#f87171",
+  TEC: "#e5e7eb",
+};
+
 // Banco: um reserva por posição (técnico não tem reserva)
 const POS_BANCO: Posicao[] = ["GOL", "ZAG", "LAT", "MEI", "ATA"];
 type Banco = Partial<Record<Posicao, number>>;
@@ -42,15 +53,15 @@ function montarVagas(vagas: Record<Posicao, number>): Vaga[] {
   const lista: Vaga[] = [];
 
   // Ataque e meio
-  espalhar(vagas.ATA, 22, 78).forEach((x, i) => lista.push({ posicao: "ATA", indice: i, rotulo: "ATA", x, y: 15 }));
-  espalhar(vagas.MEI, 10, 90).forEach((x, i) => lista.push({ posicao: "MEI", indice: i, rotulo: "MEI", x, y: 40 }));
+  espalhar(vagas.ATA, 22, 78).forEach((x, i) => lista.push({ posicao: "ATA", indice: i, rotulo: "ATA", x, y: 13 }));
+  espalhar(vagas.MEI, 10, 90).forEach((x, i) => lista.push({ posicao: "MEI", indice: i, rotulo: "MEI", x, y: 37 }));
 
   // Defesa: lateral esquerdo, zagueiros no meio, lateral direito
   if (vagas.LAT >= 2) {
-    lista.push({ posicao: "LAT", indice: 0, rotulo: "LE", x: 10, y: 62 });
-    lista.push({ posicao: "LAT", indice: 1, rotulo: "LD", x: 90, y: 62 });
+    lista.push({ posicao: "LAT", indice: 0, rotulo: "LE", x: 10, y: 61 });
+    lista.push({ posicao: "LAT", indice: 1, rotulo: "LD", x: 90, y: 61 });
     espalhar(vagas.ZAG, vagas.ZAG === 3 ? 30 : 34, vagas.ZAG === 3 ? 70 : 66).forEach((x, i) =>
-      lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 67 }),
+      lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 65 }),
     );
   } else {
     espalhar(vagas.ZAG, 20, 80).forEach((x, i) => lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 66 }));
@@ -242,7 +253,26 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   const selReserva = jogadorSel ? ehReserva(jogadorSel.id) : false;
 
   /** Botão de uma vaga: vazia (+) ou com o jogador escalado. */
-  function vaga(id: number | null | undefined, rotulo: string, nomeVaga: string, aoAdicionar: () => void) {
+  const avatar = (j: Jogador, tamanho: number) => {
+    const clube = clubePorId.get(j.clube_id);
+    return (
+      <Avatar
+        key={j.id}
+        foto={fotoEspn(j.espn_id)}
+        escudo={clube?.escudo_url}
+        camisa={camisaDoClube(clube)}
+        tamanho={tamanho}
+      />
+    );
+  };
+
+  function vaga(
+    id: number | null | undefined,
+    rotulo: string,
+    nomeVaga: string,
+    aoAdicionar: () => void,
+    emBanco = false,
+  ) {
     const j = id != null ? porId.get(id) : undefined;
     if (!j) {
       return (
@@ -256,15 +286,14 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
         </button>
       );
     }
-    const clube = clubePorId.get(j.clube_id);
     return (
       <button
         onClick={() => setSelecionado(j.id)}
-        className="flex w-full flex-col items-center active:scale-95"
+        className="flex w-full flex-col items-center gap-0.5 active:scale-95"
         aria-label={`${j.nome}, ${nomeVaga}`}
       >
-        <span className="relative drop-shadow-[0_3px_4px_rgba(0,0,0,.45)]">
-          <Camisa camisa={camisaDoClube(clube)} tamanho={44} />
+        <span className="relative">
+          {avatar(j, 44)}
           {capitao === j.id && (
             <span className="absolute -right-1.5 -top-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-destaque text-[10px] font-black text-black">
               C
@@ -279,13 +308,20 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
             </span>
           )}
         </span>
-        <span className="-mt-1 w-full max-w-[76px] overflow-hidden rounded-md bg-black/75 text-center leading-tight shadow">
-          <span className="block truncate px-1 pt-0.5 text-[11px] font-semibold text-white">{j.nome}</span>
-          <span className="block whitespace-nowrap bg-white/10 px-1 pb-0.5 text-[9px] text-white/80">
-            {rotulo === "LE" || rotulo === "LD" ? `${rotulo} · ` : ""}
-            {moeda(j.preco)}
-          </span>
+        <span className="mt-0.5 block w-full max-w-[80px] truncate text-center text-[11px] font-bold leading-tight text-white [text-shadow:0_1px_2px_rgba(0,0,0,.9)]">
+          {j.nome}
         </span>
+        <span className="block whitespace-nowrap text-center text-[10px] leading-tight text-white/85 [text-shadow:0_1px_2px_rgba(0,0,0,.9)]">
+          {moeda(j.preco)}
+        </span>
+        {emBanco && (
+          <span
+            className="mt-0.5 rounded px-1.5 text-[9px] font-black leading-4 text-black"
+            style={{ background: COR_POSICAO[j.posicao] }}
+          >
+            {rotulo}
+          </span>
+        )}
       </button>
     );
   }
@@ -341,7 +377,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
       {/* Gramado + técnico ao lado */}
       <div className="flex items-stretch gap-2">
         <div
-          className="relative aspect-[100/135] flex-1 overflow-hidden rounded-xl border-2 border-white/20 shadow-lg"
+          className="relative aspect-[100/150] flex-1 overflow-hidden rounded-xl border-2 border-white/20 shadow-lg"
           style={{
             background:
               "repeating-linear-gradient(180deg, #2f8f46 0 10%, #2a8340 10% 20%)",
@@ -349,27 +385,27 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
         >
           {/* Linhas do campo */}
           <svg
-            viewBox="0 0 100 135"
+            viewBox="0 0 100 150"
             className="pointer-events-none absolute inset-0 h-full w-full"
             fill="none"
             stroke="rgba(255,255,255,.55)"
             strokeWidth="0.6"
             aria-hidden
           >
-            <rect x="3" y="3" width="94" height="129" />
-            <line x1="3" y1="67.5" x2="97" y2="67.5" />
-            <circle cx="50" cy="67.5" r="11" />
-            <circle cx="50" cy="67.5" r="0.9" fill="rgba(255,255,255,.55)" />
+            <rect x="3" y="3" width="94" height="144" />
+            <line x1="3" y1="75" x2="97" y2="75" />
+            <circle cx="50" cy="75" r="11" />
+            <circle cx="50" cy="75" r="0.9" fill="rgba(255,255,255,.55)" />
             {/* área de cima */}
-            <rect x="22" y="3" width="56" height="19" />
-            <rect x="37" y="3" width="26" height="7" />
-            <path d="M41 22 A10 10 0 0 0 59 22" />
+            <rect x="22" y="3" width="56" height="21" />
+            <rect x="37" y="3" width="26" height="8" />
+            <path d="M41 24 A10 10 0 0 0 59 24" />
             {/* área de baixo */}
-            <rect x="22" y="113" width="56" height="19" />
-            <rect x="37" y="125" width="26" height="7" />
-            <path d="M41 113 A10 10 0 0 1 59 113" />
+            <rect x="22" y="126" width="56" height="21" />
+            <rect x="37" y="139" width="26" height="8" />
+            <path d="M41 126 A10 10 0 0 1 59 126" />
             {/* escanteios */}
-            <path d="M3 6 A3 3 0 0 0 6 3 M94 3 A3 3 0 0 0 97 6 M3 129 A3 3 0 0 1 6 132 M94 132 A3 3 0 0 1 97 129" />
+            <path d="M3 6 A3 3 0 0 0 6 3 M94 3 A3 3 0 0 0 97 6 M3 144 A3 3 0 0 1 6 147 M94 147 A3 3 0 0 1 97 144" />
           </svg>
 
           {vagasCampo.map((v) => (
@@ -405,7 +441,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
         <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${posBanco.length}, minmax(0, 1fr))` }}>
           {posBanco.map((p) => (
             <div key={p} className="flex justify-center">
-              {vaga(banco[p], p, `reserva ${NOME_POSICAO[p]}`, () => abrirMercado(p, { reserva: true }))}
+              {vaga(banco[p], p, `reserva ${NOME_POSICAO[p]}`, () => abrirMercado(p, { reserva: true }), true)}
             </div>
           ))}
         </div>
@@ -474,7 +510,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center gap-3">
-              <Camisa camisa={camisaDoClube(clubePorId.get(jogadorSel.clube_id))} tamanho={48} />
+              {avatar(jogadorSel, 52)}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-lg font-bold">{jogadorSel.nome}</div>
                 <div className="text-sm opacity-70">
@@ -576,7 +612,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                 const caro = mercado.reserva ? j.preco > limiteMercado : j.preco > saldoMercado;
                 return (
                   <li key={j.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <Camisa camisa={camisaDoClube(clube)} tamanho={34} />
+                    {avatar(j, 40)}
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{j.nome}</div>
                       <div className="truncate text-xs opacity-70">
