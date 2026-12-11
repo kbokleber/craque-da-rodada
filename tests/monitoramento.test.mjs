@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { test, beforeEach } from "node:test";
 import {
@@ -221,4 +222,94 @@ test("o envelope é montado em três linhas", () => {
   const linhas = montarEnvelope({ event_id: "b".repeat(32), x: 1 }, new Date("2026-12-11T12:00:00Z")).split("\n");
   assert.equal(linhas.length, 4);
   assert.equal(linhas[3], "");
+});
+
+// ---------------------------------------------------------------- C2: mensagem com quebra de linha imitando a pilha
+
+function enviado(erro, contexto = { routePath: "/ranking", routeType: "render" }) {
+  const chamadas = [];
+  return capturarErroDeRequisicao(erro, { method: "GET" }, contexto, ENV, async (url, init) => {
+    chamadas.push({ url, init });
+  }).then((ok) => ({ ok, chamadas }));
+}
+
+test("mensagem com quebra de linha no formato de quadro não vaza para arquivo nem função", async () => {
+  const casos = [
+    new Error("falhou para\n    at fulano (fulano.qa@exemplo.test:1:1)"),
+    new Error("x\n    at Object.cpf_00011122233 (dados/joao-silva.txt:12:3)"),
+    new TypeError("y\n    at maria.silva@exemplo.test:9:9"),
+  ];
+  for (const erro of casos) {
+    reiniciarLimites();
+    const { ok, chamadas } = await enviado(erro);
+    assert.equal(ok, true);
+    const corpo = chamadas[0].init.body;
+    for (const marca of ["fulano", "qa@exemplo", "cpf_000", "joao-silva", "maria", "exemplo.test"]) {
+      assert.ok(!corpo.includes(marca), `vazou: ${marca}`);
+    }
+  }
+});
+
+test("quadros reais depois da mensagem multilinha continuam saindo", async () => {
+  const erro = new Error("a\n    at falso (falso.txt:1:1)");
+  erro.stack = `Error: a\n    at falso (falso.txt:1:1)\n    at tratar (/app/.next/server/app/ranking/page.js:10:5)`;
+  const evento = montarEvento(erro, { method: "GET" }, { routePath: "/ranking", routeType: "render" }, ID);
+  const quadros = evento.exception.values[0].stacktrace.frames;
+  assert.equal(quadros.length, 1);
+  assert.equal(quadros[0].filename, ".next/server/app/ranking/page.js");
+  assert.equal(quadros[0].function, "tratar");
+});
+
+test("se a mensagem não for encontrada na pilha, não sai nenhum quadro", () => {
+  const erro = new Error("segredo\n    at ninguem (ninguem@exemplo.test:1:1)");
+  erro.stack = "outra coisa\n    at ninguem (ninguem@exemplo.test:1:1)";
+  const evento = montarEvento(erro, { method: "GET" }, { routePath: "/ranking", routeType: "render" }, ID);
+  assert.deepEqual(evento.exception.values[0].stacktrace.frames, []);
+  assert.ok(!JSON.stringify(evento).includes("ninguem"));
+});
+
+// ---------------------------------------------------------------- C1: erros do proxy
+
+test("erro do proxy é enviado com tipo proxy e rota /proxy, sem dados pessoais", async () => {
+  const erro = new TypeError("Invalid supabaseUrl: https://segredo.supabase.co/?email=a@b.test");
+  const { ok, chamadas } = await enviado(erro, { routePath: "/proxy", routeType: "proxy" });
+  assert.equal(ok, true);
+  const corpo = chamadas[0].init.body;
+  const evento = JSON.parse(corpo.split("\n")[2]);
+  assert.equal(evento.tags.tipo, "proxy");
+  assert.equal(evento.tags.rota, "/proxy");
+  assert.ok(!corpo.includes("segredo") && !corpo.includes("a@b.test"));
+});
+
+test("erro do proxy sem GLITCHTIP_DSN não envia nada", async () => {
+  const chamadas = [];
+  const ok = await capturarErroDeRequisicao(new Error("x"), { method: "GET" }, { routePath: "/proxy", routeType: "proxy" }, {}, async (u, i) => { chamadas.push([u, i]); });
+  assert.equal(ok, false);
+  assert.equal(chamadas.length, 0);
+});
+
+test("src/proxy.ts relata o erro (só com DSN, importando sob demanda) e relança", () => {
+  const fonte = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+  assert.match(fonte, /catch \(erro\)/);
+  assert.match(fonte, /if \(process\.env\.GLITCHTIP_DSN\)/);
+  assert.match(fonte, /await import\("\.\/lib\/monitoramento"\)/);
+  assert.match(fonte, /routeType: "proxy"/);
+  assert.match(fonte, /throw erro;/);
+  assert.doesNotMatch(fonte, /^import .*monitoramento/m);
+});
+
+// ---------------------------------------------------------------- O2 e O4
+
+test("mesmo erro em rotas diferentes não é tratado como repetição", async () => {
+  const fazer = () => { const e = new Error("x"); e.stack = "Error: x\n    at f (/app/.next/server/a.js:1:1)"; return e; };
+  const a = await enviado(fazer(), { routePath: "/ranking", routeType: "render" });
+  const b = await enviado(fazer(), { routePath: "/regras", routeType: "render" });
+  const c = await enviado(fazer(), { routePath: "/regras", routeType: "render" });
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.equal(c.ok, false);
+});
+
+test("/proxy é rota conhecida", () => {
+  assert.equal(rotaNormalizada("/proxy"), "/proxy");
 });

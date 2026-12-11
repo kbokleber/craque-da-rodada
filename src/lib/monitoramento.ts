@@ -28,7 +28,7 @@ const NIVEIS = new Set(["fatal", "error", "warning"]);
 const ROTAS = new Set([
   "/", "/admin", "/admin/jogadores", "/admin/ligas", "/admin/ligas/[id]", "/admin/membros", "/admin/rodadas",
   "/admin/scouts", "/admin/testes", "/api/saude", "/api/sincronizar", "/auth/callback", "/auth/sem-convite",
-  "/cadastro", "/convite/[codigo]", "/escalar", "/inscricao", "/login", "/perfil", "/pontuacao", "/ranking", "/regras",
+  "/cadastro", "/convite/[codigo]", "/escalar", "/inscricao", "/login", "/perfil", "/pontuacao", "/proxy", "/ranking", "/regras",
 ]);
 
 const VERSAO = /^[\w.@+-]{1,80}$/;
@@ -119,13 +119,29 @@ export function quadrosDaPilha(pilha: unknown): Dado[] {
   return quadros.slice(0, MAX_QUADROS).reverse();
 }
 
+/** Pilha sem a 1ª parte (nome + mensagem), que pode ter várias linhas e imitar quadros. */
+function semCabecalho(erro: Error): string | null {
+  const pilha = erro.stack;
+  if (typeof pilha !== "string") return null;
+  const cabecalho = `${erro.name}: ${erro.message}`;
+  if (pilha.startsWith(cabecalho)) return pilha.slice(cabecalho.length);
+  if (erro.message) {
+    const pos = pilha.indexOf(erro.message);
+    if (pos >= 0) return pilha.slice(pos + erro.message.length);
+  } else if (pilha.startsWith(erro.name)) {
+    return pilha.slice(erro.name.length);
+  }
+  // Não deu para separar a mensagem da pilha: sem quadros é melhor que arriscar vazar texto.
+  return null;
+}
+
 function excecao(erro: unknown): Dado {
   const nome = erro instanceof Error ? erro.name : null;
   return {
     type: nome && TIPOS_DE_ERRO.has(nome) ? nome : "Erro",
     value: SEM_TEXTO,
     mechanism: { type: "generic", handled: false },
-    stacktrace: { frames: quadrosDaPilha(erro instanceof Error ? erro.stack : null) },
+    stacktrace: { frames: quadrosDaPilha(erro instanceof Error ? semCabecalho(erro) : null) },
   };
 }
 
@@ -243,7 +259,8 @@ function dentroDoLimite(evento: Dado, agora: number): boolean {
   janela = janela.filter((t) => agora - t < 60_000);
   if (janela.length >= POR_MINUTO) return false;
   const frames = ((evento.exception as { values: Dado[] }).values.at(-1)?.stacktrace as { frames: Dado[] }).frames;
-  const assinatura = JSON.stringify([(evento.exception as { values: Dado[] }).values.at(-1)?.type, frames.at(-1)]);
+  const rota = (evento.tags as Dado | undefined)?.rota;
+  const assinatura = JSON.stringify([(evento.exception as { values: Dado[] }).values.at(-1)?.type, frames.at(-1), rota]);
   const antes = recentes.get(assinatura);
   if (antes !== undefined && agora - antes < REPETIDO_MS) return false;
   recentes.set(assinatura, agora);
