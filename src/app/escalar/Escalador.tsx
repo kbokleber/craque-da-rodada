@@ -7,6 +7,7 @@ import {
   FORMACOES,
   moeda,
   NOME_POSICAO,
+  pontos,
   POSICOES,
   SITUACAO,
   type Camisa as TipoCamisa,
@@ -124,6 +125,8 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   const [busca, setBusca] = useState("");
   const [clubeFiltro, setClubeFiltro] = useState<number | "">("");
   const [marcouSoProvaveis, setSoProvaveis] = useState(false);
+  // ordem da lista do mercado: a padrão (quem mais joga primeiro) ou por preço
+  const [ordem, setOrdem] = useState<"padrao" | "menor" | "maior">("padrao");
   // sem nenhuma situação calculada ainda, o filtro esvaziaria a lista: some da tela e não filtra
   const temSituacao = useMemo(() => jogadores.some((j) => j.status), [jogadores]);
   const soProvaveis = temSituacao && marcouSoProvaveis;
@@ -249,6 +252,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
           j.nome.toLowerCase().includes(busca.toLowerCase()),
       )
     : [];
+  if (ordem !== "padrao") listaMercado.sort((a, b) => (ordem === "menor" ? a.preco - b.preco : b.preco - a.preco));
   // na troca, o dinheiro de quem sai volta para o saldo
   const limiteMercado = mercado?.reserva ? limiteReserva(mercado.posicao) : Infinity;
   const saldoMercado = saldo + (mercado?.trocar ? (porId.get(mercado.trocar)?.preco ?? 0) : 0);
@@ -632,12 +636,39 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   ))}
                 </select>
               </div>
-              {temSituacao && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={soProvaveis} onChange={(e) => setSoProvaveis(e.target.checked)} />
-                  Só prováveis
-                </label>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {temSituacao ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={soProvaveis} onChange={(e) => setSoProvaveis(e.target.checked)} />
+                    Só prováveis
+                  </label>
+                ) : (
+                  <span />
+                )}
+                <div className="flex items-center gap-1 text-xs" role="radiogroup" aria-label="Ordenar">
+                  <span className="mr-1 opacity-60">Ordenar:</span>
+                  {(
+                    [
+                      ["padrao", "Relevância"],
+                      ["menor", "Preço ↑"],
+                      ["maior", "Preço ↓"],
+                    ] as const
+                  ).map(([v, rotulo]) => (
+                    <button
+                      key={v}
+                      role="radio"
+                      aria-checked={ordem === v}
+                      onClick={() => setOrdem(v)}
+                      className={`rounded-full border px-2.5 py-1 font-semibold ${
+                        ordem === v ? "border-destaque bg-destaque text-black" : "border-borda"
+                      }`}
+                      title={v === "menor" ? "Mais barato primeiro" : v === "maior" ? "Mais caro primeiro" : "Quem mais joga primeiro"}
+                    >
+                      {rotulo}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <p className="text-xs opacity-70">
                 {mercado.reserva
                   ? limiteMercado === Infinity
@@ -662,8 +693,21 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                         {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
                       </div>
                     </div>
-                    <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>
-                      {moeda(j.preco)}
+                    <div className="text-right">
+                      <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>
+                        {moeda(j.preco)}
+                      </div>
+                      {!!j.variacao && (
+                        <div
+                          className={`whitespace-nowrap text-[11px] font-semibold ${
+                            j.variacao > 0 ? "text-verde" : "text-red-400"
+                          }`}
+                          title="Variação na rodada anterior"
+                        >
+                          {j.variacao > 0 ? "▲ +" : "▼ −"}
+                          {pontos(Math.abs(j.variacao))}
+                        </div>
+                      )}
                     </div>
                     <button
                       onClick={() => escalar(j)}

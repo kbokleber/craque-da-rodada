@@ -26,7 +26,7 @@ async function Conteudo() {
     );
   }
 
-  const [{ data: clubes }, { data: jogadores }, { data: anterior }] = await Promise.all([
+  const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }] = await Promise.all([
     supabase.from("clubes").select("id, nome, sigla, cor, escudo_url").eq("ativo", true).order("nome").returns<Clube[]>(),
     supabase
       .from("jogadores")
@@ -45,7 +45,15 @@ async function Conteudo() {
       .order("rodada", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    // quanto cada atleta subiu ou caiu de preço na rodada anterior
+    supabase
+      .from("scouts")
+      .select("jogador_id, variacao")
+      .eq("rodada", rodada.numero - 1)
+      .neq("variacao", 0)
+      .limit(2000),
   ]);
+  const variacaoPor = new Map((variacoes ?? []).map((v) => [v.jogador_id as number, Number(v.variacao)]));
 
   const ej = (anterior?.escalacao_jogadores ?? []) as { jogador_id: number; reserva: boolean; luxo: boolean }[];
   // Time de uma rodada anterior: volta só com os titulares escalados; o banco começa vazio
@@ -54,7 +62,7 @@ async function Conteudo() {
   // só profissionais no mercado: some quem não jogou na temporada (a base). Ficam sempre: técnicos,
   // quem o admin liberou, quem já está no seu time, e todo o elenco de um clube que ainda não
   // tem jogos registrados (início de temporada, quando ninguém tem jogos ainda).
-  const lista = (jogadores ?? []).map((j) => ({ ...j, preco: Number(j.preco) }));
+  const lista = (jogadores ?? []).map((j) => ({ ...j, preco: Number(j.preco), variacao: variacaoPor.get(j.id) ?? 0 }));
   const maxJogosClube = new Map<number, number>();
   for (const j of lista) maxJogosClube.set(j.clube_id, Math.max(maxJogosClube.get(j.clube_id) ?? 0, j.jogos ?? 0));
   const noMeuTime = new Set(ej.map((x) => x.jogador_id));
