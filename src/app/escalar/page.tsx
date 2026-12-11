@@ -48,6 +48,8 @@ async function Conteudo() {
   ]);
 
   const ej = (anterior?.escalacao_jogadores ?? []) as { jogador_id: number; reserva: boolean; luxo: boolean }[];
+  // Time de uma rodada anterior: volta só com os titulares escalados; o banco começa vazio
+  const mesmaRodada = anterior?.rodada === rodada.numero;
 
   // só profissionais no mercado: some quem não jogou na temporada (a base). Ficam sempre: técnicos,
   // quem o admin liberou, quem já está no seu time, e todo o elenco de um clube que ainda não
@@ -88,8 +90,8 @@ async function Conteudo() {
                   formacao: anterior.formacao,
                   capitao: anterior.capitao_id,
                   jogadores: ej.filter((x) => !x.reserva).map((x) => x.jogador_id),
-                  reservas: ej.filter((x) => x.reserva).map((x) => x.jogador_id),
-                  luxo: ej.find((x) => x.luxo)?.jogador_id ?? null,
+                  reservas: mesmaRodada ? ej.filter((x) => x.reserva).map((x) => x.jogador_id) : [],
+                  luxo: mesmaRodada ? (ej.find((x) => x.luxo)?.jogador_id ?? null) : null,
                 }
               : null
           }
