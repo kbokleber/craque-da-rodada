@@ -24,7 +24,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
   const { data: jogadores } = clubeSel
     ? await supabase
         .from("jogadores")
-        .select("id, nome, posicao, preco, clube_id, ativo")
+        .select("id, nome, posicao, preco, clube_id, ativo, jogos, forcar_mercado")
         .eq("clube_id", clubeSel)
         .order("posicao")
         .order("nome")
@@ -39,6 +39,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
           Busca os elencos atuais dos 20 clubes na ESPN (grátis). Laterais são reconhecidos pelo último jogo de cada time.
           A ESPN não informa técnico: cada clube ganha um &quot;Técnico do clube&quot;, que pontua pelo resultado. Pode rodar
           de novo quando quiser para trazer contratações; preços e posições ajustados não são alterados.
+          Quem ainda não jogou na temporada (a base) fica fora do mercado; na lista do clube, marque a caixinha ao lado
+          do número de jogos para liberar um atleta mesmo assim.
         </p>
         <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar os elencos da ESPN?">
           Importar elencos

@@ -23,6 +23,13 @@ export function EditarJogador({ jogador }: { jogador: Jogador }) {
         className="campo w-16 px-1 py-1.5 text-right text-xs"
         aria-label="Preço"
       />
+      <label
+        className="flex items-center gap-1 text-[10px] leading-tight opacity-80"
+        title="Sem jogos na temporada o atleta fica fora do mercado. Marque para mostrar mesmo assim (ex.: contratação que ainda não estreou)."
+      >
+        <input type="checkbox" name="forcar_mercado" defaultChecked={!!jogador.forcar_mercado} />
+        {jogador.jogos ?? 0}j
+      </label>
       <button className="botao-sec px-2 py-1.5 text-xs" disabled={pendente} title={estado?.mensagem}>
         {pendente ? "..." : estado?.ok ? "✓" : "OK"}
       </button>
