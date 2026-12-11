@@ -8,20 +8,21 @@ import { estatisticasDaTemporadaEspn, type EstatisticaTemporada } from "@/lib/es
 //    (gols, assistências, finalizações, faltas, cartões, impedimentos, defesas e gols sofridos do goleiro,
 //    e o "sem sofrer gol" do time proporcional aos jogos como titular). Série B vale 80%.
 // 2. Quem jogou pouco puxa para a média da posição: com 19 jogos ou mais vale só o que ele fez.
-// 3. Preço = 2 + 2,2 × pontos por jogo, entre F$ 2 e F$ 20, de meio em meio.
+// 3. Preço = 2 + 2,2 × pontos por jogo, de meio em meio, entre o preço base (F$ 5, configurável no admin) e F$ 20:
+//    todo atleta começa no base e só o desempenho ou a relevância sobem o preço.
 // 4. Sem histórico no Brasileirão (veio de fora, base): a IA (Gemini, grátis) dá uma nota de relevância de 1 a 5
-//    pela carreira do atleta (outras ligas, seleção). Sem IA, fica com o preço médio da posição.
+//    pela carreira do atleta (outras ligas, seleção). Sem IA, fica com o preço base.
 
-const MINIMO = 2;
 const MAXIMO = 20;
 const JOGOS_CHEIOS = 19;
 const PESO_SERIE_B = 0.8;
-const PRECO_POR_NIVEL: Record<number, number> = { 1: 3, 2: 5, 3: 8, 4: 12, 5: 16 };
+// nível 1 e 2 ficam no preço base
+const PRECO_POR_NIVEL: Record<number, number> = { 1: 0, 2: 0, 3: 8, 4: 12, 5: 16 };
 
 type JogadorDb = { id: number; nome: string; clube_id: number; posicao: string; espn_id: number | null };
 
-const preco = (pontosPorJogo: number) =>
-  Math.min(MAXIMO, Math.max(MINIMO, Math.round((2 + 2.2 * pontosPorJogo) * 2) / 2));
+const preco = (pontosPorJogo: number, base: number) =>
+  Math.min(Math.max(MAXIMO, base), Math.max(base, Math.round((2 + 2.2 * pontosPorJogo) * 2) / 2));
 
 /** Pontos estimados na temporada inteira, com a nossa tabela. */
 function pontosNaTemporada(e: EstatisticaTemporada, posicao: string, regras: Record<string, number>) {
@@ -143,9 +144,9 @@ export async function definirPrecosIniciais(somente?: number[]) {
     const base = mediaPosicao.get(j.posicao) ?? 1.5;
     if (h) {
       const peso = Math.min(h.jogos, JOGOS_CHEIOS) / JOGOS_CHEIOS;
-      precos.set(j.id, preco(peso * h.media + (1 - peso) * base));
+      precos.set(j.id, preco(peso * h.media + (1 - peso) * base, padrao));
     } else {
-      precos.set(j.id, preco(base));
+      precos.set(j.id, padrao);
       semHistorico.set(j.clube_id, [...(semHistorico.get(j.clube_id) ?? []), j]);
     }
   }
@@ -160,7 +161,7 @@ export async function definirPrecosIniciais(somente?: number[]) {
       for (const j of js) {
         const nota = notas.get(j.nome);
         if (nota) {
-          precos.set(j.id, PRECO_POR_NIVEL[nota]);
+          precos.set(j.id, Math.max(padrao, PRECO_POR_NIVEL[nota]));
           pelaIa++;
         }
       }

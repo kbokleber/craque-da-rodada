@@ -57,8 +57,9 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
         <h2 className="mb-2 font-semibold">Preços iniciais</h2>
         <p className="mb-3 text-xs opacity-70">
           Como no Cartola: cada atleta começa com um preço pelo desempenho na temporada anterior (Série A, ou Série B
-          valendo 80%), de F$ 2 a F$ 20. Quem jogou pouco puxa para a média da posição. Quem não jogou o Brasileirão
-          (veio de fora, base) recebe da IA uma nota pela carreira. Só funciona antes da 1ª rodada ser pontuada.
+          valendo 80%). Todo mundo começa no preço inicial padrão (F$ 5) e só o desempenho ou a relevância sobem, até F$ 20.
+          Quem jogou pouco puxa para a média da posição. Quem não jogou o Brasileirão (veio de fora, base) recebe da IA
+          uma nota pela carreira. Só funciona antes da 1ª rodada ser pontuada.
           Rode depois de importar os elencos.
         </p>
         <BotaoAcao
