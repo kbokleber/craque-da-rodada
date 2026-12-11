@@ -118,7 +118,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     <div className="space-y-4">
       <h1 className="titulo">Pontuação</h1>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="sem-barra flex gap-2 overflow-x-auto pb-1">
         {rodadas.map((r) => (
           <Aba key={r.numero} href={link({ rodada: r.numero })} ativa={r.numero === rodada.numero}>
             R{r.numero}
@@ -197,7 +197,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
       <section className="cartao p-0">
         <div className="border-b border-borda px-4 py-3">
           <div className="font-bold">Atletas da rodada {rodada.numero}</div>
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          <div className="mt-2 sem-barra flex gap-2 overflow-x-auto pb-1">
             <Aba href={link({ pos: undefined })} ativa={!posFiltro}>
               Todos
             </Aba>
@@ -272,7 +272,6 @@ function LinhaJogador({
             </div>
             <div className="truncate text-xs opacity-60">
               {jogador.clubes?.sigla ?? ""}
-              {valores.length > 0 && " · " + valores.map(([k, v]) => (Number(v) > 1 ? `${v}${k}` : k)).join(" ")}
               {!scout && " · não jogou"}
               {situacao && ` · ${situacao}`}
             </div>

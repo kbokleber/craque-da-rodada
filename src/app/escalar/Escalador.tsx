@@ -358,14 +358,14 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
       </div>
 
       {/* Formações */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Formação">
+      <div className="grid grid-cols-7 gap-1" role="radiogroup" aria-label="Formação">
         {Object.keys(FORMACOES).map((f) => (
           <button
             key={f}
             role="radio"
             aria-checked={f === formacao}
             onClick={() => trocarFormacao(f)}
-            className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+            className={`rounded-full border px-0 py-1.5 text-[13px] font-semibold tabular-nums transition sm:text-sm ${
               f === formacao ? "border-destaque bg-destaque text-black" : "border-borda bg-card"
             }`}
           >

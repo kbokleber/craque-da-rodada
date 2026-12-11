@@ -72,7 +72,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
     <div>
       <h1 className="titulo">Classificação</h1>
       {ligas.length > 1 && (
-        <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+        <div className="mb-3 sem-barra flex gap-2 overflow-x-auto pb-1">
           {ligas.map((l) => (
             <Aba key={l.id} href={`/ranking?liga=${l.id}`} ativa={l.id === ligaSel.id}>
               🏆 {l.nome}
@@ -81,7 +81,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
         </div>
       )}
       {ligas.length === 1 && <p className="mb-3 text-sm opacity-70">{ligaSel.nome}</p>}
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-4 sem-barra flex gap-2 overflow-x-auto pb-1">
         <Aba href={link({})} ativa={!rodadaSel}>
           Geral
         </Aba>
