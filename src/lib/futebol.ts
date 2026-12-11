@@ -82,7 +82,7 @@ export type Perfil = {
   patrimonio: number;
   is_admin: boolean;
   inscricao_paga: boolean;
-  /** tem o plano PRO (admin sempre tem) */
+  /** tem o plano PRO (liberado e não vencido; ser admin não dá PRO) */
   pro?: boolean;
 };
 

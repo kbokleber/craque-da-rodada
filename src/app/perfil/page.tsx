@@ -25,11 +25,11 @@ async function Conteudo() {
         {perfil.is_admin && <p className="text-destaque">Você é admin da liga</p>}
         {perfil.pro ? (
           <p className="text-sky-400">
-            ⭐ Plano PRO ativo{perfil.is_admin ? " (incluído para admin)" : ""}: mínimo para valorizar, valorização ao vivo e
+            ⭐ Plano PRO ativo: mínimo para valorizar, valorização ao vivo e
             parciais com amigos.
           </p>
         ) : (
-          <p className="opacity-70">Sem plano PRO. Fale com o admin para liberar.</p>
+          <p className="opacity-70">Sem plano PRO.</p>
         )}
       </div>
       <FormPerfil
