@@ -27,6 +27,17 @@ function chave(nome: string) {
     .replace(/[^a-z0-9]/g, "");
 }
 
+/** Busca todas as linhas, de 1.000 em 1.000 (o Supabase corta cada resposta em 1.000 linhas). */
+async function todas<T>(pagina: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const saida: T[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await pagina(de, de + 999);
+    if (error) throw new Error(error.message);
+    saida.push(...(data ?? []));
+    if (!data || data.length < 1000) return saida;
+  }
+}
+
 /** Rodada aberta (mercado aberto) ou, se não houver, a próxima planejada. */
 async function proximaRodada(db: SupabaseClient) {
   const { data } = await db
@@ -41,7 +52,9 @@ async function proximaRodada(db: SupabaseClient) {
 
 /** Suspensos pelos cartões: vermelho na rodada anterior, ou o amarelo da rodada anterior fechou um ciclo de 3. */
 async function suspensos(db: SupabaseClient, rodada: number) {
-  const { data } = await db.from("scouts").select("jogador_id, rodada, valores").lt("rodada", rodada);
+  const data = await todas<{ jogador_id: number; rodada: number; valores: Record<string, number> | null }>((de, ate) =>
+    db.from("scouts").select("jogador_id, rodada, valores").lt("rodada", rodada).order("rodada").order("jogador_id").range(de, ate),
+  );
   const porJogador = new Map<number, { amarelos: number; ultimaCa: number; vermelho: boolean }>();
   for (const s of data ?? []) {
     const v = (s.valores ?? {}) as Record<string, number>;
@@ -64,7 +77,16 @@ async function suspensos(db: SupabaseClient, rodada: number) {
 
 /** Quem começou jogando no último jogo de cada clube (gravado na importação da ESPN). */
 async function titularesDoUltimoJogo(db: SupabaseClient, rodada: number, jogadores: JogadorDb[]) {
-  const { data } = await db.from("scouts").select("jogador_id, rodada, titular").lt("rodada", rodada).not("titular", "is", null);
+  const data = await todas<{ jogador_id: number; rodada: number; titular: boolean | null }>((de, ate) =>
+    db
+      .from("scouts")
+      .select("jogador_id, rodada, titular")
+      .lt("rodada", rodada)
+      .not("titular", "is", null)
+      .order("rodada")
+      .order("jogador_id")
+      .range(de, ate),
+  );
   const clubeDe = new Map(jogadores.map((j) => [j.id, j.clube_id]));
   const ultimaDoClube = new Map<number, number>();
   for (const s of data ?? []) {
@@ -72,7 +94,7 @@ async function titularesDoUltimoJogo(db: SupabaseClient, rodada: number, jogador
     if (c !== undefined) ultimaDoClube.set(c, Math.max(ultimaDoClube.get(c) ?? 0, s.rodada));
   }
   return new Set(
-    (data ?? [])
+    data
       .filter((s) => s.titular && ultimaDoClube.get(clubeDe.get(s.jogador_id) ?? -1) === s.rodada)
       .map((s) => s.jogador_id as number),
   );
@@ -144,11 +166,12 @@ export async function atualizarProvaveis() {
   const rodada = await proximaRodada(db);
   if (!rodada) return { rodada: null, clubesComNoticia: 0, suspensos: 0, provaveis: 0, duvidas: 0, fora: 0, avisos: [] as string[] };
 
-  const [{ data: clubes }, { data: jogadores }] = await Promise.all([
+  const [{ data: clubes }, lista] = await Promise.all([
     db.from("clubes").select("id, nome").eq("ativo", true),
-    db.from("jogadores").select("id, nome, clube_id, posicao").eq("ativo", true),
+    todas<JogadorDb>((de, ate) =>
+      db.from("jogadores").select("id, nome, clube_id, posicao").eq("ativo", true).order("id").range(de, ate),
+    ),
   ]);
-  const lista = (jogadores ?? []) as JogadorDb[];
 
   const situacao = new Map<number, Situacao>();
   const avisos: string[] = [];
