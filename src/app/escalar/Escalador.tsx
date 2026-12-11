@@ -1,76 +1,211 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { FORMACOES, moeda, NOME_POSICAO, POSICOES, type Clube, type Jogador, type Posicao } from "@/lib/futebol";
+import { Camisa } from "@/components/Camisa";
+import {
+  FORMACOES,
+  moeda,
+  NOME_POSICAO,
+  POSICOES,
+  type Camisa as TipoCamisa,
+  type Clube,
+  type Jogador,
+  type Posicao,
+} from "@/lib/futebol";
 import { salvarEscalacao } from "./actions";
 
 type Props = {
   clubes: Clube[];
   jogadores: Jogador[];
   patrimonio: number;
-  inicial: { formacao: string; capitao: number; jogadores: number[] } | null;
+  nomeTime: string;
+  camisa: TipoCamisa;
+  inicial: { formacao: string; capitao: number; jogadores: number[]; reservas: number[]; luxo: number | null } | null;
 };
 
-// Ordem das linhas no campo, de cima (ataque) para baixo (gol)
-const LINHAS: Posicao[] = ["ATA", "MEI", "LAT", "ZAG", "GOL", "TEC"];
+// Banco: um reserva por posição (técnico não tem reserva)
+const POS_BANCO: Posicao[] = ["GOL", "ZAG", "LAT", "MEI", "ATA"];
+type Banco = Partial<Record<Posicao, number>>;
+type Opcoes = { indice?: number; trocar?: number; reserva?: boolean };
 
-export function Escalador({ clubes, jogadores, patrimonio, inicial }: Props) {
+/** Uma vaga no campo: posição, índice dentro da posição, rótulo e coordenadas (% do gramado). */
+type Vaga = { posicao: Posicao; indice: number; rotulo: string; x: number; y: number };
+
+// Distribui n jogadores na largura do campo, do lado esquerdo para o direito.
+function espalhar(n: number, de = 12, ate = 88) {
+  if (n === 1) return [50];
+  return Array.from({ length: n }, (_, i) => de + ((ate - de) * i) / (n - 1));
+}
+
+/** Monta as vagas do gramado para a formação (o técnico fica fora do campo). */
+function montarVagas(vagas: Record<Posicao, number>): Vaga[] {
+  const lista: Vaga[] = [];
+
+  // Ataque e meio
+  espalhar(vagas.ATA, 22, 78).forEach((x, i) => lista.push({ posicao: "ATA", indice: i, rotulo: "ATA", x, y: 15 }));
+  espalhar(vagas.MEI, 10, 90).forEach((x, i) => lista.push({ posicao: "MEI", indice: i, rotulo: "MEI", x, y: 40 }));
+
+  // Defesa: lateral esquerdo, zagueiros no meio, lateral direito
+  if (vagas.LAT >= 2) {
+    lista.push({ posicao: "LAT", indice: 0, rotulo: "LE", x: 10, y: 62 });
+    lista.push({ posicao: "LAT", indice: 1, rotulo: "LD", x: 90, y: 62 });
+    espalhar(vagas.ZAG, vagas.ZAG === 3 ? 30 : 34, vagas.ZAG === 3 ? 70 : 66).forEach((x, i) =>
+      lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 67 }),
+    );
+  } else {
+    espalhar(vagas.ZAG, 20, 80).forEach((x, i) => lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 66 }));
+  }
+
+  lista.push({ posicao: "GOL", indice: 0, rotulo: "GOL", x: 50, y: 88 });
+  return lista;
+}
+
+/** Coloca os jogadores nas vagas de cada posição, completando com vagas vazias. */
+function distribuir(ids: number[], vagas: Record<Posicao, number>, porId: Map<number, Jogador>) {
+  const lugares = {} as Record<Posicao, (number | null)[]>;
+  for (const p of POSICOES) {
+    const daPosicao = ids.filter((id) => porId.get(id)?.posicao === p).slice(0, vagas[p]);
+    lugares[p] = Array.from({ length: vagas[p] }, (_, i) => daPosicao[i] ?? null);
+  }
+  return lugares;
+}
+
+const camisaDoClube = (clube?: Clube): TipoCamisa => ({
+  modelo: "lisa",
+  cor1: clube?.cor ?? "#6b7280",
+  cor2: "#ffffff",
+});
+
+export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, inicial }: Props) {
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
   const clubePorId = useMemo(() => new Map(clubes.map((c) => [c.id, c])), [clubes]);
 
-  const [formacao, setFormacao] = useState(inicial?.formacao ?? "4-3-3");
-  const [escalados, setEscalados] = useState<number[]>(
-    // jogadores que saíram do mercado desde a última rodada ficam de fora
-    (inicial?.jogadores ?? []).filter((id) => porId.has(id)),
+  const [formacao, setFormacao] = useState(
+    inicial?.formacao && FORMACOES[inicial.formacao] ? inicial.formacao : "4-3-3",
+  );
+  // Cada posição guarda as vagas na ordem do campo (LAT: [LE, LD]); null é vaga vazia
+  const [lugares, setLugares] = useState<Record<Posicao, (number | null)[]>>(() =>
+    distribuir(
+      // jogadores que saíram do mercado desde a última rodada ficam de fora
+      (inicial?.jogadores ?? []).filter((id) => porId.has(id)),
+      FORMACOES[inicial?.formacao && FORMACOES[inicial.formacao] ? inicial.formacao : "4-3-3"],
+      porId,
+    ),
   );
   const [capitao, setCapitao] = useState<number | null>(
     inicial && porId.has(inicial.capitao) ? inicial.capitao : null,
   );
-  const [mercado, setMercado] = useState<Posicao | null>(null);
+  const [banco, setBanco] = useState<Banco>(() => {
+    const b: Banco = {};
+    for (const id of inicial?.reservas ?? []) {
+      const j = porId.get(id);
+      if (j && POS_BANCO.includes(j.posicao) && !b[j.posicao]) b[j.posicao] = id;
+    }
+    return b;
+  });
+  const [luxo, setLuxo] = useState<number | null>(
+    inicial?.luxo && Object.values(banco).includes(inicial.luxo) ? inicial.luxo : null,
+  );
+  // Vaga aberta no mercado; `trocar` é o jogador que vai sair quando outro for escalado
+  const [mercado, setMercado] = useState<Opcoes & { posicao: Posicao } | null>(null);
+  const [selecionado, setSelecionado] = useState<number | null>(null);
   const [busca, setBusca] = useState("");
   const [clubeFiltro, setClubeFiltro] = useState<number | "">("");
   const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, iniciar] = useTransition();
 
   const vagas = FORMACOES[formacao];
+  const escalados = POSICOES.flatMap((p) => lugares[p].filter((x): x is number => x !== null));
   const doTime = escalados.map((id) => porId.get(id)!).filter(Boolean);
   const custo = doTime.reduce((s, j) => s + j.preco, 0);
   const saldo = patrimonio - custo;
+  const totalVagas = POSICOES.reduce((s, p) => s + vagas[p], 0);
 
   const porPosicao = (p: Posicao) => doTime.filter((j) => j.posicao === p);
   const completo = POSICOES.every((p) => porPosicao(p).length === vagas[p]);
+  const vagasCampo = useMemo(() => montarVagas(vagas), [vagas]);
 
   function trocarFormacao(f: string) {
     setFormacao(f);
     // remove quem sobrou nas posições que perderam vagas
     const nova = FORMACOES[f];
-    const manter: number[] = [];
-    for (const p of POSICOES) {
-      manter.push(...porPosicao(p).slice(0, nova[p]).map((j) => j.id));
-    }
-    setEscalados(manter);
+    const novos = distribuir(escalados, nova, porId);
+    setLugares(novos);
+    const manter = POSICOES.flatMap((p) => novos[p]);
     if (capitao && !manter.includes(capitao)) setCapitao(null);
+    if (nova.LAT === 0 && banco.LAT) removerReserva(banco.LAT);
+  }
+
+  function abrirMercado(posicao: Posicao, opcoes: Opcoes = {}) {
+    setSelecionado(null);
+    setBusca("");
+    setMercado({ posicao, ...opcoes });
   }
 
   function escalar(j: Jogador) {
-    if (porPosicao(j.posicao).length >= vagas[j.posicao]) return;
-    setEscalados((e) => [...e, j.id]);
+    const sai = mercado?.trocar;
+    if (mercado?.reserva) {
+      setBanco((b) => ({ ...b, [j.posicao]: j.id }));
+      if (sai && luxo === sai) setLuxo(j.id);
+      setMercado(null);
+    } else if (sai) {
+      // troca mantendo o lugar (LE continua LE, LD continua LD)
+      setLugares((l) => ({ ...l, [j.posicao]: l[j.posicao].map((x) => (x === sai ? j.id : x)) }));
+      if (capitao === sai) setCapitao(j.id);
+      setMercado(null);
+    } else {
+      // entra na vaga tocada (ou na primeira livre da posição)
+      const atual = lugares[j.posicao];
+      const alvo = mercado?.indice !== undefined && atual[mercado.indice] === null ? mercado.indice : atual.indexOf(null);
+      if (alvo < 0) return;
+      setLugares((l) => ({ ...l, [j.posicao]: l[j.posicao].map((x, i) => (i === alvo ? j.id : x)) }));
+      setMercado(null);
+    }
     setMensagem(null);
-    if (porPosicao(j.posicao).length + 1 >= vagas[j.posicao]) setMercado(null);
   }
 
   function remover(id: number) {
-    setEscalados((e) => e.filter((x) => x !== id));
+    setLugares((l) => {
+      const novo = { ...l };
+      for (const p of POSICOES) novo[p] = l[p].map((x) => (x === id ? null : x));
+      return novo;
+    });
     if (capitao === id) setCapitao(null);
+    setSelecionado(null);
     setMensagem(null);
   }
 
+  function removerReserva(id: number) {
+    setBanco((b) => Object.fromEntries(Object.entries(b).filter(([, x]) => x !== id)));
+    if (luxo === id) setLuxo(null);
+    setSelecionado(null);
+    setMensagem(null);
+  }
+
+  // Reserva custa no máximo o mesmo que o titular mais caro da posição
+  const limiteReserva = (p: Posicao) => {
+    const precos = porPosicao(p).map((j) => j.preco);
+    return precos.length ? Math.max(...precos) : Infinity;
+  };
+  const posBanco = POS_BANCO.filter((p) => vagas[p] > 0);
+  const reservas = posBanco.map((p) => banco[p]).filter((x): x is number => !!x);
+
   function salvar() {
     if (!completo) return setMensagem({ ok: false, texto: "Complete todas as posições." });
-    if (!capitao) return setMensagem({ ok: false, texto: "Escolha o capitão (toque na ©)." });
+    if (!capitao) return setMensagem({ ok: false, texto: "Escolha o capitão: toque num jogador e em “Capitão”." });
     if (saldo < 0) return setMensagem({ ok: false, texto: "Seu time passou do orçamento." });
+    const reservaCara = posBanco.find((p) => {
+      const r = banco[p] ? porId.get(banco[p]) : undefined;
+      return r && r.preco > limiteReserva(p);
+    });
+    if (reservaCara) {
+      return setMensagem({
+        ok: false,
+        texto: `O reserva (${NOME_POSICAO[reservaCara]}) custa mais que o titular mais caro da posição.`,
+      });
+    }
     iniciar(async () => {
-      const r = await salvarEscalacao(formacao, escalados, capitao);
+      const r = await salvarEscalacao(formacao, escalados, capitao, reservas, luxo && reservas.includes(luxo) ? luxo : null);
       setMensagem({ ok: r.ok, texto: r.mensagem });
     });
   }
@@ -78,90 +213,198 @@ export function Escalador({ clubes, jogadores, patrimonio, inicial }: Props) {
   const listaMercado = mercado
     ? jogadores.filter(
         (j) =>
-          j.posicao === mercado &&
+          j.posicao === mercado.posicao &&
           !escalados.includes(j.id) &&
+          !Object.values(banco).includes(j.id) &&
           (clubeFiltro === "" || j.clube_id === clubeFiltro) &&
           j.nome.toLowerCase().includes(busca.toLowerCase()),
       )
     : [];
+  // na troca, o dinheiro de quem sai volta para o saldo
+  const limiteMercado = mercado?.reserva ? limiteReserva(mercado.posicao) : Infinity;
+  const saldoMercado = saldo + (mercado?.trocar ? (porId.get(mercado.trocar)?.preco ?? 0) : 0);
+
+  const jogadorSel = selecionado ? porId.get(selecionado) : undefined;
+
+  const ehReserva = (id: number) => Object.values(banco).includes(id);
+  const selReserva = jogadorSel ? ehReserva(jogadorSel.id) : false;
+
+  /** Botão de uma vaga: vazia (+) ou com o jogador escalado. */
+  function vaga(id: number | null | undefined, rotulo: string, nomeVaga: string, aoAdicionar: () => void) {
+    const j = id != null ? porId.get(id) : undefined;
+    if (!j) {
+      return (
+        <button onClick={aoAdicionar} className="group flex flex-col items-center gap-1" aria-label={`Escolher ${nomeVaga}`}>
+          <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-dashed border-white/70 bg-black/25 text-2xl leading-none text-white shadow-md transition group-active:scale-95">
+            +
+          </span>
+          <span className="rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
+            {rotulo}
+          </span>
+        </button>
+      );
+    }
+    const clube = clubePorId.get(j.clube_id);
+    return (
+      <button
+        onClick={() => setSelecionado(j.id)}
+        className="flex w-full flex-col items-center active:scale-95"
+        aria-label={`${j.nome}, ${nomeVaga}`}
+      >
+        <span className="relative drop-shadow-[0_3px_4px_rgba(0,0,0,.45)]">
+          <Camisa camisa={camisaDoClube(clube)} tamanho={44} />
+          {capitao === j.id && (
+            <span className="absolute -right-1.5 -top-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-destaque text-[10px] font-black text-black">
+              C
+            </span>
+          )}
+          {luxo === j.id && (
+            <span
+              className="absolute -right-1.5 -top-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-sky-400 text-[10px] text-black"
+              title="Reserva de luxo"
+            >
+              ★
+            </span>
+          )}
+        </span>
+        <span className="-mt-1 w-full max-w-[76px] overflow-hidden rounded-md bg-black/75 text-center leading-tight shadow">
+          <span className="block truncate px-1 pt-0.5 text-[11px] font-semibold text-white">{j.nome}</span>
+          <span className="block whitespace-nowrap bg-white/10 px-1 pb-0.5 text-[9px] text-white/80">
+            {rotulo === "LE" || rotulo === "LD" ? `${rotulo} · ` : ""}
+            {moeda(j.preco)}
+          </span>
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <select
-          value={formacao}
-          onChange={(e) => trocarFormacao(e.target.value)}
-          className="campo w-auto"
-          aria-label="Formação"
-        >
-          {Object.keys(FORMACOES).map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </select>
-        <div className="flex-1 text-right text-sm">
-          <div>Time: {moeda(custo)}</div>
-          <div className={saldo < 0 ? "font-bold text-red-400" : "text-verde"}>Sobra: {moeda(saldo)}</div>
+      {/* Cabeçalho do time */}
+      <div className="cartao space-y-3 p-3">
+        <div className="flex items-center gap-3">
+          <Camisa camisa={camisa} tamanho={40} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-bold">{nomeTime || "Meu time"}</div>
+            <div className="text-xs opacity-70">
+              {escalados.length}/{totalVagas} escalados
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 divide-x divide-borda rounded-xl bg-black/25 text-center">
+          <div className="px-1 py-2">
+            <div className="text-[10px] uppercase tracking-wide opacity-60">Patrimônio</div>
+            <div className="whitespace-nowrap text-sm font-semibold">{moeda(patrimonio)}</div>
+          </div>
+          <div className="px-1 py-2">
+            <div className="text-[10px] uppercase tracking-wide opacity-60">Preço do time</div>
+            <div className="whitespace-nowrap text-sm font-semibold">{moeda(custo)}</div>
+          </div>
+          <div className="px-1 py-2">
+            <div className="text-[10px] uppercase tracking-wide opacity-60">Sobra</div>
+            <div className={`whitespace-nowrap text-sm font-bold ${saldo < 0 ? "text-red-400" : "text-verde"}`}>
+              {moeda(saldo)}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Campo */}
-      <div className="space-y-3 rounded-2xl border border-borda bg-gradient-to-b from-emerald-800/60 to-emerald-950/60 p-3">
-        {LINHAS.filter((p) => vagas[p] > 0).map((p) => (
-          <div key={p}>
-            <div className="mb-1 text-center text-[11px] uppercase tracking-wide opacity-70">{NOME_POSICAO[p]}</div>
-            <div className="flex flex-wrap justify-center gap-2">
-              {Array.from({ length: vagas[p] }).map((_, i) => {
-                const j = porPosicao(p)[i];
-                if (!j) {
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => setMercado(p)}
-                      className="flex h-16 w-20 items-center justify-center rounded-xl border border-dashed border-white/40 text-2xl"
-                      aria-label={`Escolher ${NOME_POSICAO[p]}`}
-                    >
-                      +
-                    </button>
-                  );
-                }
-                const clube = clubePorId.get(j.clube_id);
-                return (
-                  <div key={j.id} className="relative w-20 rounded-xl bg-black/40 p-1 text-center">
-                    <div
-                      className="mx-auto mb-1 h-1.5 w-10 rounded-full"
-                      style={{ background: clube?.cor ?? "#888" }}
-                    />
-                    <div className="truncate text-xs font-semibold">{j.nome}</div>
-                    <div className="text-[10px] opacity-70">
-                      {clube?.sigla} · {moeda(j.preco)}
-                    </div>
-                    <div className="mt-1 flex justify-center gap-1">
-                      {p !== "TEC" && (
-                        <button
-                          onClick={() => setCapitao(j.id)}
-                          className={`rounded px-1 text-[11px] ${capitao === j.id ? "bg-destaque text-black" : "bg-white/10"}`}
-                          aria-label="Capitão"
-                        >
-                          ©
-                        </button>
-                      )}
-                      <button
-                        onClick={() => remover(j.id)}
-                        className="rounded bg-white/10 px-1 text-[11px]"
-                        aria-label="Remover"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+      {/* Formações */}
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Formação">
+        {Object.keys(FORMACOES).map((f) => (
+          <button
+            key={f}
+            role="radio"
+            aria-checked={f === formacao}
+            onClick={() => trocarFormacao(f)}
+            className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+              f === formacao ? "border-destaque bg-destaque text-black" : "border-borda bg-card"
+            }`}
+          >
+            {f}
+          </button>
         ))}
       </div>
 
-      <p className="text-xs opacity-70">O capitão (©) pontua em dobro.</p>
+      {/* Gramado + técnico ao lado */}
+      <div className="flex items-stretch gap-2">
+        <div
+          className="relative aspect-[100/135] flex-1 overflow-hidden rounded-xl border-2 border-white/20 shadow-lg"
+          style={{
+            background:
+              "repeating-linear-gradient(180deg, #2f8f46 0 10%, #2a8340 10% 20%)",
+          }}
+        >
+          {/* Linhas do campo */}
+          <svg
+            viewBox="0 0 100 135"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            fill="none"
+            stroke="rgba(255,255,255,.55)"
+            strokeWidth="0.6"
+            aria-hidden
+          >
+            <rect x="3" y="3" width="94" height="129" />
+            <line x1="3" y1="67.5" x2="97" y2="67.5" />
+            <circle cx="50" cy="67.5" r="11" />
+            <circle cx="50" cy="67.5" r="0.9" fill="rgba(255,255,255,.55)" />
+            {/* área de cima */}
+            <rect x="22" y="3" width="56" height="19" />
+            <rect x="37" y="3" width="26" height="7" />
+            <path d="M41 22 A10 10 0 0 0 59 22" />
+            {/* área de baixo */}
+            <rect x="22" y="113" width="56" height="19" />
+            <rect x="37" y="125" width="26" height="7" />
+            <path d="M41 113 A10 10 0 0 1 59 113" />
+            {/* escanteios */}
+            <path d="M3 6 A3 3 0 0 0 6 3 M94 3 A3 3 0 0 0 97 6 M3 129 A3 3 0 0 1 6 132 M94 132 A3 3 0 0 1 97 129" />
+          </svg>
+
+          {vagasCampo.map((v) => (
+            <div
+              key={`${v.posicao}-${v.indice}`}
+              className="absolute flex w-[22%] -translate-x-1/2 -translate-y-1/2 justify-center"
+              style={{ left: `${v.x}%`, top: `${v.y}%` }}
+            >
+              {vaga(lugares[v.posicao][v.indice], v.rotulo, NOME_POSICAO[v.posicao], () => abrirMercado(v.posicao, { indice: v.indice }))}
+            </div>
+          ))}
+        </div>
+
+        {/* Técnico fica fora do gramado, do lado direito */}
+        {vagas.TEC > 0 && (
+          <div className="flex w-[76px] shrink-0 flex-col justify-end">
+            <div className="rounded-xl border border-borda bg-card px-1 pb-2 pt-1.5">
+              <div className="mb-1.5 text-center text-[10px] font-bold uppercase tracking-wide opacity-70">
+                Técnico
+              </div>
+              {vaga(lugares.TEC[0], "TEC", "Técnico", () => abrirMercado("TEC", { indice: 0 }))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Banco de reservas */}
+      <div className="rounded-xl border border-borda bg-card p-3">
+        <div className="mb-2 flex items-baseline justify-between">
+          <span className="text-sm font-bold">Reservas</span>
+          <span className="text-[11px] opacity-60">não custam cartoletas</span>
+        </div>
+        <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${posBanco.length}, minmax(0, 1fr))` }}>
+          {posBanco.map((p) => (
+            <div key={p} className="flex justify-center">
+              {vaga(banco[p], p, `reserva ${NOME_POSICAO[p]}`, () => abrirMercado(p, { reserva: true }))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-center text-xs leading-relaxed opacity-70">
+        Toque num jogador para escolher o capitão (<span className="font-bold text-destaque">C</span>), que pontua em
+        dobro. No banco, escolha o reserva de luxo (<span className="text-sky-300">★</span>): se todos os titulares da
+        posição jogarem, ele entra no lugar do que pontuou menos, caso faça mais pontos. Cada reserva custa no máximo o
+        mesmo que o titular mais caro da posição.
+      </p>
 
       <button className="botao w-full" onClick={salvar} disabled={salvando}>
         {salvando ? "Salvando..." : "Salvar time"}
@@ -172,16 +415,77 @@ export function Escalador({ clubes, jogadores, patrimonio, inicial }: Props) {
         </p>
       )}
 
+      {/* Ações do jogador escolhido */}
+      {jogadorSel && (
+        <div className="fixed inset-0 z-30 flex flex-col bg-black/60" onClick={() => setSelecionado(null)}>
+          <div
+            className="mx-auto mt-auto w-full max-w-xl rounded-t-3xl border-t border-borda bg-background p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center gap-3">
+              <Camisa camisa={camisaDoClube(clubePorId.get(jogadorSel.clube_id))} tamanho={48} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-lg font-bold">{jogadorSel.nome}</div>
+                <div className="text-sm opacity-70">
+                  {selReserva ? "Reserva · " : ""}
+                  {NOME_POSICAO[jogadorSel.posicao]} · {clubePorId.get(jogadorSel.clube_id)?.nome} ·{" "}
+                  {moeda(jogadorSel.preco)}
+                </div>
+              </div>
+              <button onClick={() => setSelecionado(null)} className="text-2xl" aria-label="Fechar">
+                ×
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {selReserva ? (
+                <button
+                  className={luxo === jogadorSel.id ? "botao" : "botao-sec"}
+                  onClick={() => {
+                    setLuxo(luxo === jogadorSel.id ? null : jogadorSel.id);
+                    setSelecionado(null);
+                    setMensagem(null);
+                  }}
+                >
+                  {luxo === jogadorSel.id ? "Luxo ✓" : "De luxo"}
+                </button>
+              ) : jogadorSel.posicao !== "TEC" ? (
+                <button
+                  className={capitao === jogadorSel.id ? "botao" : "botao-sec"}
+                  onClick={() => {
+                    setCapitao(jogadorSel.id);
+                    setSelecionado(null);
+                    setMensagem(null);
+                  }}
+                >
+                  {capitao === jogadorSel.id ? "Capitão ✓" : "Capitão"}
+                </button>
+              ) : (
+                <span />
+              )}
+              <button className="botao-sec" onClick={() => abrirMercado(jogadorSel.posicao, { trocar: jogadorSel.id, reserva: selReserva })}>
+                Trocar
+              </button>
+              <button className="botao-sec text-red-300" onClick={() => (selReserva ? removerReserva(jogadorSel.id) : remover(jogadorSel.id))}>
+                Remover
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mercado (folha que sobe de baixo) */}
       {mercado && (
         <div className="fixed inset-0 z-30 flex flex-col bg-black/60" onClick={() => setMercado(null)}>
           <div
-            className="mt-auto max-h-[85vh] overflow-hidden rounded-t-3xl border-t border-borda bg-background"
+            className="mx-auto mt-auto max-h-[85vh] w-full max-w-xl overflow-hidden rounded-t-3xl border-t border-borda bg-background"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-2 border-b border-borda p-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold">Mercado · {NOME_POSICAO[mercado]}</h2>
+                <h2 className="text-lg font-bold">
+                  {mercado.trocar ? "Trocar" : "Mercado"} · {mercado.reserva ? "Reserva " : ""}
+                  {NOME_POSICAO[mercado.posicao]}
+                </h2>
                 <button onClick={() => setMercado(null)} className="text-2xl" aria-label="Fechar">
                   ×
                 </button>
@@ -207,22 +511,36 @@ export function Escalador({ clubes, jogadores, patrimonio, inicial }: Props) {
                   ))}
                 </select>
               </div>
-              <p className="text-xs opacity-70">Você tem {moeda(saldo)} sobrando.</p>
+              <p className="text-xs opacity-70">
+                {mercado.reserva
+                  ? limiteMercado === Infinity
+                    ? "Escale os titulares da posição primeiro: o reserva custa no máximo o mesmo que o titular mais caro."
+                    : `Reserva não gasta cartoletas, mas custa no máximo ${moeda(limiteMercado)} (titular mais caro da posição).`
+                  : `Você tem ${moeda(saldoMercado)} para gastar.`}
+              </p>
             </div>
             <ul className="max-h-[60vh] divide-y divide-borda overflow-y-auto pb-[env(safe-area-inset-bottom)]">
               {listaMercado.map((j) => {
                 const clube = clubePorId.get(j.clube_id);
-                const caro = j.preco > saldo;
+                const caro = mercado.reserva ? j.preco > limiteMercado : j.preco > saldoMercado;
                 return (
-                  <li key={j.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="h-8 w-1.5 rounded-full" style={{ background: clube?.cor ?? "#888" }} />
-                    <div className="flex-1">
-                      <div className="font-medium">{j.nome}</div>
-                      <div className="text-xs opacity-70">{clube?.nome}</div>
+                  <li key={j.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <Camisa camisa={camisaDoClube(clube)} tamanho={34} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{j.nome}</div>
+                      <div className="truncate text-xs opacity-70">
+                        {clube?.sigla} · {clube?.nome}
+                      </div>
                     </div>
-                    <div className={`text-sm ${caro ? "text-red-400" : ""}`}>{moeda(j.preco)}</div>
-                    <button onClick={() => escalar(j)} className="botao px-3 py-2 text-sm">
-                      Escalar
+                    <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>
+                      {moeda(j.preco)}
+                    </div>
+                    <button
+                      onClick={() => escalar(j)}
+                      className="botao px-3 py-2 text-sm"
+                      disabled={mercado.reserva && caro}
+                    >
+                      {mercado.trocar ? "Trocar" : "Escalar"}
                     </button>
                   </li>
                 );

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { dataHora, type Clube, type Jogador, type Rodada } from "@/lib/futebol";
+import { CAMISA_PADRAO, dataHora, type Clube, type Jogador, type Rodada } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Contagem } from "@/components/Contagem";
 import { rodadaAtual } from "@/lib/dados";
@@ -41,12 +41,14 @@ async function Conteudo() {
     // a escalação desta rodada ou, se não houver, a da última rodada
     supabase
       .from("escalacoes")
-      .select("formacao, capitao_id, rodada, escalacao_jogadores(jogador_id)")
+      .select("formacao, capitao_id, rodada, escalacao_jogadores(jogador_id, reserva, luxo)")
       .eq("usuario_id", perfil.id)
       .order("rodada", { ascending: false })
       .limit(1)
       .maybeSingle(),
   ]);
+
+  const ej = (anterior?.escalacao_jogadores ?? []) as { jogador_id: number; reserva: boolean; luxo: boolean }[];
 
   return (
     <div>
@@ -63,12 +65,16 @@ async function Conteudo() {
           clubes={clubes ?? []}
           jogadores={(jogadores ?? []).map((j) => ({ ...j, preco: Number(j.preco) }))}
           patrimonio={Number(perfil.patrimonio)}
+          nomeTime={perfil.nome_time}
+          camisa={perfil.camisa ?? CAMISA_PADRAO}
           inicial={
             anterior
               ? {
                   formacao: anterior.formacao,
                   capitao: anterior.capitao_id,
-                  jogadores: (anterior.escalacao_jogadores as { jogador_id: number }[]).map((x) => x.jogador_id),
+                  jogadores: ej.filter((x) => !x.reserva).map((x) => x.jogador_id),
+                  reservas: ej.filter((x) => x.reserva).map((x) => x.jogador_id),
+                  luxo: ej.find((x) => x.luxo)?.jogador_id ?? null,
                 }
               : null
           }

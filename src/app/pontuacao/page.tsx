@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { NOME_POSICAO, POSICOES, pontos, type Posicao } from "@/lib/futebol";
+import { NOME_POSICAO, POSICOES, pontos, quemPontua, type MembroTime, type Posicao } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 
 export default function PontuacaoPage({ searchParams }: PageProps<"/pontuacao">) {
@@ -52,11 +52,18 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
   // time escalado (o seu ou o de quem você clicou no ranking)
   const { data: escalacao } = await supabase
     .from("escalacoes")
-    .select("id, pontos, formacao, capitao_id, perfis(nome, nome_time), escalacao_jogadores(jogador_id)")
+    .select("id, pontos, formacao, capitao_id, perfis(nome, nome_time), escalacao_jogadores(jogador_id, reserva, luxo, entrou)")
     .eq("rodada", rodada.numero)
     .eq("usuario_id", timeId)
     .maybeSingle();
-  const idsTime = (escalacao?.escalacao_jogadores ?? []).map((j) => j.jogador_id as number);
+  const membros = (escalacao?.escalacao_jogadores ?? []) as {
+    jogador_id: number;
+    reserva: boolean;
+    luxo: boolean;
+    entrou: boolean | null;
+  }[];
+  const idsTime = membros.map((j) => j.jogador_id);
+  const membroPor = new Map(membros.map((m) => [m.jogador_id, m]));
   const dono = escalacao?.perfis as unknown as { nome: string; nome_time: string } | null;
 
   // todos os scouts da rodada
@@ -67,6 +74,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     .order("pontos", { ascending: false })
     .limit(1000);
   const scouts = (scoutsData ?? []) as Scout[];
+  const { data: regrasData } = await supabase.from("regras_pontuacao").select("sigla, descricao, pontos");
+  const regras = new Map(((regrasData ?? []) as Regra[]).map((r) => [r.sigla, r]));
   const scoutPor = new Map(scouts.map((s) => [s.jogador_id, s]));
 
   const idsJogadores = [...new Set([...idsTime, ...scouts.map((s) => s.jogador_id)])];
@@ -79,6 +88,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     .map((id) => jogadores.get(id))
     .filter((j): j is JogadorRodada => !!j)
     .sort((a, b) => ORDEM[a.posicao] - ORDEM[b.posicao]);
+  const titulares = doTime.filter((j) => !membroPor.get(j.id)?.reserva);
+  const reservas = doTime.filter((j) => membroPor.get(j.id)?.reserva);
 
   const destaque = scouts
     .map((s) => ({ s, j: jogadores.get(s.jogador_id) }))
@@ -86,6 +97,20 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     .slice(0, 60);
 
   const pontuada = rodada.status === "pontuada";
+
+  // quem conta pontos: gravado na pontuação final; ao vivo, calculado com a mesma regra
+  const contam = pontuada
+    ? new Set(membros.filter((m) => m.entrou ?? !m.reserva).map((m) => m.jogador_id))
+    : quemPontua(
+        doTime.map<MembroTime>((j) => ({
+          id: j.id,
+          posicao: j.posicao,
+          reserva: !!membroPor.get(j.id)?.reserva,
+          luxo: !!membroPor.get(j.id)?.luxo,
+        })),
+        escalacao?.capitao_id ?? null,
+        new Map(scouts.map((s) => [s.jogador_id, Number(s.pontos)])),
+      );
 
   return (
     <div className="space-y-4">
@@ -117,7 +142,9 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
               {pontos(
                 pontuada
                   ? escalacao.pontos
-                  : doTime.reduce(
+                  : doTime
+                      .filter((j) => contam.has(j.id))
+                      .reduce(
                       (t, j) => t + Number(scoutPor.get(j.id)?.pontos ?? 0) * (j.id === escalacao.capitao_id ? 2 : 1),
                       0,
                     ),
@@ -127,15 +154,37 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         </div>
         {!escalacao && <p className="p-6 text-center text-sm opacity-70">Nenhum time escalado nesta rodada.</p>}
         <ul className="divide-y divide-borda">
-          {doTime.map((j) => (
+          {titulares.map((j) => (
             <LinhaJogador
               key={j.id}
               jogador={j}
               scout={scoutPor.get(j.id)}
               capitao={j.id === escalacao?.capitao_id}
+              regras={regras}
+              situacao={contam.has(j.id) ? undefined : scoutPor.has(j.id) ? "saiu para o reserva de luxo" : undefined}
             />
           ))}
         </ul>
+        {reservas.length > 0 && (
+          <>
+            <div className="border-t border-borda bg-black/20 px-4 py-1.5 text-xs font-bold uppercase tracking-wide opacity-70">
+              Reservas
+            </div>
+            <ul className="divide-y divide-borda">
+              {reservas.map((j) => (
+                <LinhaJogador
+                  key={j.id}
+                  jogador={j}
+                  scout={scoutPor.get(j.id)}
+                  capitao={false}
+                  regras={regras}
+                  luxo={!!membroPor.get(j.id)?.luxo}
+                  situacao={contam.has(j.id) ? "entrou" : "ficou no banco"}
+                />
+              ))}
+            </ul>
+          </>
+        )}
         {timeId !== perfil.id && (
           <Link href={link({ time: undefined })} className="block border-t border-borda px-4 py-3 text-center text-sm">
             Ver meu time
@@ -159,7 +208,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         </div>
         <ul className="divide-y divide-borda">
           {destaque.map(({ s, j }) => (
-            <LinhaJogador key={j.id} jogador={j} scout={s} capitao={false} />
+            <LinhaJogador key={j.id} jogador={j} scout={s} capitao={false} regras={regras} />
           ))}
           {destaque.length === 0 && (
             <li className="p-6 text-center text-sm opacity-70">Os pontos dos atletas aparecem depois dos jogos.</li>
@@ -170,26 +219,100 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
   );
 }
 
-function LinhaJogador({ jogador, scout, capitao }: { jogador: JogadorRodada; scout?: Scout; capitao: boolean }) {
+type Regra = { sigla: string; descricao: string; pontos: number };
+
+function LinhaJogador({
+  jogador,
+  scout,
+  capitao,
+  regras,
+  luxo = false,
+  situacao,
+}: {
+  jogador: JogadorRodada;
+  scout?: Scout;
+  capitao: boolean;
+  regras: Map<string, Regra>;
+  luxo?: boolean;
+  situacao?: string;
+}) {
+  const fora = situacao && situacao !== "entrou";
   const valores = Object.entries(scout?.valores ?? {}).filter(([, v]) => Number(v) > 0);
-  const pts = Number(scout?.pontos ?? 0) * (capitao ? 2 : 1);
+  const base = Number(scout?.pontos ?? 0);
+  const pts = base * (capitao ? 2 : 1);
+  const tecnico = jogador.posicao === "TEC";
+
+  // cada scout vira uma linha: quantidade, o que foi e quanto valeu
+  const itens = valores
+    .map(([sigla, qtd]) => {
+      const r = regras.get(sigla);
+      return {
+        sigla,
+        qtd: Number(qtd),
+        descricao: (r?.descricao ?? sigla).replace(/\s*\(.*\)\s*$/, ""),
+        valor: Number(qtd) * Number(r?.pontos ?? 0),
+      };
+    })
+    .sort((a, b) => b.valor - a.valor);
+
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
-      <span className="w-9 text-center text-xs font-bold opacity-70" title={NOME_POSICAO[jogador.posicao]}>
-        {jogador.posicao}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold">
-          {jogador.nome}
-          {capitao && <span className="ml-1 rounded bg-destaque px-1 text-[10px] text-black">C ×2</span>}
-        </div>
-        <div className="truncate text-xs opacity-60">
-          {jogador.clubes?.sigla ?? ""}
-          {valores.length > 0 && " · " + valores.map(([k, v]) => (Number(v) > 1 ? `${v}${k}` : k)).join(" ")}
-          {!scout && " · não jogou"}
-        </div>
-      </div>
-      <span className={`font-bold ${pts < 0 ? "text-red-400" : "text-destaque"}`}>{scout ? pontos(pts) : "–"}</span>
+    <li className={fora ? "opacity-50" : ""}>
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+          <span className="w-9 text-center text-xs font-bold opacity-70" title={NOME_POSICAO[jogador.posicao]}>
+            {jogador.posicao}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">
+              {jogador.nome}
+              {capitao && <span className="ml-1 rounded bg-destaque px-1 text-[10px] text-black">C ×2</span>}
+              {luxo && <span className="ml-1 rounded bg-sky-400 px-1 text-[10px] text-black">★ luxo</span>}
+            </div>
+            <div className="truncate text-xs opacity-60">
+              {jogador.clubes?.sigla ?? ""}
+              {valores.length > 0 && " · " + valores.map(([k, v]) => (Number(v) > 1 ? `${v}${k}` : k)).join(" ")}
+              {!scout && " · não jogou"}
+              {situacao && ` · ${situacao}`}
+            </div>
+          </div>
+          <span className={`font-bold ${pts < 0 ? "text-red-400" : "text-destaque"}`}>{scout ? pontos(pts) : "–"}</span>
+          {scout && <span className="text-xs opacity-50 transition group-open:rotate-180">▾</span>}
+        </summary>
+        {scout && (
+          <div className="mx-4 mb-3 rounded-xl bg-black/25 px-3 py-2 text-xs">
+            {tecnico ? (
+              <p className="opacity-80">
+                Média dos pontos dos atletas do {jogador.clubes?.sigla ?? "clube"} que entraram em campo:{" "}
+                <b>{pontos(base)}</b>
+              </p>
+            ) : itens.length === 0 ? (
+              <p className="opacity-70">Entrou em campo, mas não teve nenhum scout.</p>
+            ) : (
+              <ul className="space-y-1">
+                {itens.map((i) => (
+                  <li key={i.sigla} className="flex items-center gap-2">
+                    <span className="w-7 shrink-0 font-bold opacity-80">{i.qtd}×</span>
+                    <span className="flex-1">
+                      {i.descricao} <span className="opacity-50">({i.sigla})</span>
+                    </span>
+                    <span className={`font-semibold ${i.valor < 0 ? "text-red-400" : i.valor > 0 ? "text-verde" : "opacity-60"}`}>
+                      {i.valor > 0 ? "+" : ""}
+                      {pontos(i.valor)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-2 flex justify-between border-t border-white/10 pt-1.5 font-bold">
+              <span>Total{capitao ? " (capitão ×2)" : ""}</span>
+              <span>
+                {capitao && <span className="mr-1 font-normal opacity-60">{pontos(base)} × 2 =</span>}
+                {pontos(pts)}
+              </span>
+            </div>
+          </div>
+        )}
+      </details>
     </li>
   );
 }
