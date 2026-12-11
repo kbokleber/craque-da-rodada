@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { titularesDaRodadaEspn } from "@/lib/espn";
 
 // Prováveis da próxima rodada, tudo grátis e automático:
 //   1. suspenso: pelos cartões que já importamos da ESPN (vermelho na rodada anterior ou 3º amarelo)
@@ -8,6 +9,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //      (ge, UOL, Lance...). Plano grátis do Gemini com pesquisa Google: 500 pedidos por dia; usamos 20 por vez.
 //   3. sem notícia do clube: quem foi titular no último jogo fica como provável
 // Se a IA falhar (sem chave, limite do dia), os passos 1 e 3 continuam valendo.
+// No modo de teste (reprise de rodadas já disputadas) não há notícia recente: a IA não roda, e quem foi
+// titular no jogo real daquela rodada (ESPN) fica como provável.
 
 export type StatusJogador = "provavel" | "duvida" | "fora" | "suspenso";
 
@@ -177,8 +180,20 @@ export async function atualizarProvaveis() {
   const avisos: string[] = [];
   let clubesComNoticia = 0;
 
+  const { data: config } = await db.from("configuracao").select("modo_teste").eq("id", 1).single();
+  const reprise = Boolean(config?.modo_teste);
+  if (reprise) {
+    try {
+      const r = await titularesDaRodadaEspn(rodada);
+      for (const id of r.titulares) situacao.set(id, { status: "provavel", motivo: "Titular no jogo real desta rodada" });
+      if (r.jogos === 0) avisos.push("Reprise: a ESPN não tem os jogos reais desta rodada.");
+    } catch (e) {
+      avisos.push(`Reprise: ${(e as Error).message}`);
+    }
+  }
+
   // notícias (IA): um clube de cada vez, para não estourar o limite por minuto
-  let iaParou = false;
+  let iaParou = reprise;
   for (const clube of (clubes ?? []) as Clube[]) {
     if (iaParou) break;
     const elenco = lista.filter((j) => j.clube_id === clube.id);
@@ -208,20 +223,29 @@ export async function atualizarProvaveis() {
   const susp = await suspensos(db, rodada);
   for (const [id, s] of susp) situacao.set(id, s);
 
-  // grava tudo de uma vez: quem não tem situação fica sem status
+  // grava só as colunas de situação (nada de nome ou clube: a busca na ESPN pode ter juntado duplicados
+  // ou corrigido o clube de alguém, e a lista lida no começo já estaria velha)
   const agora = new Date().toISOString();
-  const linhas = lista.map((j) => ({
-    id: j.id,
-    nome: j.nome,
-    clube_id: j.clube_id,
-    posicao: j.posicao,
-    status: situacao.get(j.id)?.status ?? null,
-    status_motivo: situacao.get(j.id)?.motivo || null,
-    status_em: agora,
-  }));
-  for (let i = 0; i < linhas.length; i += 500) {
-    const { error } = await db.from("jogadores").upsert(linhas.slice(i, i + 500), { onConflict: "id" });
-    if (error) throw new Error(error.message);
+  const { error: e0 } = await db
+    .from("jogadores")
+    .update({ status: null, status_motivo: null, status_em: agora })
+    .eq("ativo", true);
+  if (e0) throw new Error(e0.message);
+  const grupos = new Map<string, { status: StatusJogador; motivo: string | null; ids: number[] }>();
+  for (const [id, s] of situacao) {
+    const k = `${s.status}|${s.motivo}`;
+    const g = grupos.get(k) ?? { status: s.status, motivo: s.motivo || null, ids: [] };
+    g.ids.push(id);
+    grupos.set(k, g);
+  }
+  for (const g of grupos.values()) {
+    for (let i = 0; i < g.ids.length; i += 200) {
+      const { error } = await db
+        .from("jogadores")
+        .update({ status: g.status, status_motivo: g.motivo, status_em: agora })
+        .in("id", g.ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+    }
   }
 
   const contar = (st: StatusJogador) => [...situacao.values()].filter((s) => s.status === st).length;

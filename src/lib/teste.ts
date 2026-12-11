@@ -4,6 +4,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarJogosTemporada, salvarClubes } from "@/lib/sincronizar";
 import { jogosDaTemporada, mapearClubes } from "@/lib/apiFootball";
 import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
+import { atualizarProvaveis } from "@/lib/provaveis";
+
+/** Prováveis da rodada aberta da reprise; se falhar, o teste segue sem eles. */
+async function provaveisDaReprise() {
+  try {
+    await atualizarProvaveis();
+  } catch (e) {
+    console.warn("[teste] prováveis indisponíveis:", (e as Error).message);
+  }
+}
 
 /**
  * Reprise: carrega rodadas reais já disputadas (clubes, jogos e placares do football-data.org)
@@ -74,6 +84,7 @@ export async function prepararReprise(supabase: SupabaseClient, de: number, ate:
     const { data: criados } = await supabase.rpc("teste_elencos_ficticios");
     if (Number(criados) > 0 && elencos === "reais") elencos = "parte reais, parte fictícios";
 
+    await provaveisDaReprise();
     return { rodadas, jogos: partidas.length, clubes, elencos, temporada };
   } catch (e) {
     await supabase.rpc("teste_limpar");
@@ -112,5 +123,6 @@ export async function simularProximaRodada(supabase: SupabaseClient) {
 
   const { error } = await supabase.rpc("teste_simular_rodada", { p_scouts_prontos: scoutsReais });
   if (error) throw new Error(error.message);
+  await provaveisDaReprise();
   return { rodada: rodada.numero, scoutsReais };
 }

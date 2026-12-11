@@ -123,7 +123,10 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [busca, setBusca] = useState("");
   const [clubeFiltro, setClubeFiltro] = useState<number | "">("");
-  const [soProvaveis, setSoProvaveis] = useState(false);
+  const [marcouSoProvaveis, setSoProvaveis] = useState(false);
+  // sem nenhuma situação calculada ainda, o filtro esvaziaria a lista: some da tela e não filtra
+  const temSituacao = useMemo(() => jogadores.some((j) => j.status), [jogadores]);
+  const soProvaveis = temSituacao && marcouSoProvaveis;
   const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, iniciar] = useTransition();
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
@@ -629,10 +632,12 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   ))}
                 </select>
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={soProvaveis} onChange={(e) => setSoProvaveis(e.target.checked)} />
-                Só prováveis
-              </label>
+              {temSituacao && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={soProvaveis} onChange={(e) => setSoProvaveis(e.target.checked)} />
+                  Só prováveis
+                </label>
+              )}
               <p className="text-xs opacity-70">
                 {mercado.reserva
                   ? limiteMercado === Infinity
