@@ -87,3 +87,33 @@ export const MODELOS_CAMISA: { id: ModeloCamisa; nome: string }[] = [
   { id: "metade", nome: "Metade" },
 ];
 export const CAMISA_PADRAO: Camisa = { modelo: "lisa", cor1: "#16a34a", cor2: "#ffffff" };
+
+export type MembroTime = { id: number; posicao: Posicao; reserva: boolean; luxo: boolean };
+
+/**
+ * Quem conta pontos para o time na rodada (mesma regra de aplicar_substituicoes() no banco):
+ * titular que jogou; reserva no lugar de titular da posição que não jogou; reserva de luxo no lugar
+ * do titular da posição que pontuou menos (sem ser o capitão), se fizer mais pontos.
+ * `pontosDe` só tem quem entrou em campo.
+ */
+export function quemPontua(time: MembroTime[], capitao: number | null, pontosDe: Map<number, number>) {
+  const jogou = (id: number) => pontosDe.has(id);
+  const contam = new Set(time.filter((m) => !m.reserva && jogou(m.id)).map((m) => m.id));
+  const titulares = time.filter((m) => !m.reserva);
+
+  for (const r of time.filter((m) => m.reserva && jogou(m.id))) {
+    const daPosicao = titulares.filter((t) => t.posicao === r.posicao);
+    if (daPosicao.some((t) => !jogou(t.id))) {
+      contam.add(r.id);
+    } else if (r.luxo) {
+      const pior = daPosicao
+        .filter((t) => t.id !== capitao)
+        .sort((a, b) => pontosDe.get(a.id)! - pontosDe.get(b.id)! || a.id - b.id)[0];
+      if (pior && pontosDe.get(r.id)! > pontosDe.get(pior.id)!) {
+        contam.delete(pior.id);
+        contam.add(r.id);
+      }
+    }
+  }
+  return contam;
+}
