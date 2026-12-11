@@ -1,0 +1,222 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+// Prováveis da próxima rodada, tudo grátis e automático:
+//   1. suspenso: pelos cartões que já importamos da ESPN (vermelho na rodada anterior ou 3º amarelo)
+//   2. provável / dúvida / fora: o Gemini pesquisa no Google as notícias de provável escalação de cada clube
+//      (ge, UOL, Lance...). Plano grátis do Gemini com pesquisa Google: 500 pedidos por dia; usamos 20 por vez.
+//   3. sem notícia do clube: quem foi titular no último jogo fica como provável
+// Se a IA falhar (sem chave, limite do dia), os passos 1 e 3 continuam valendo.
+
+export type StatusJogador = "provavel" | "duvida" | "fora" | "suspenso";
+
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
+// único modelo com pesquisa Google grátis hoje (dez/2026); dá para trocar pela variável GEMINI_MODEL
+const MODELO_PADRAO = "gemini-2.5-flash-lite";
+
+type JogadorDb = { id: number; nome: string; clube_id: number; posicao: string };
+type Clube = { id: number; nome: string };
+type Situacao = { status: StatusJogador; motivo: string };
+
+function chave(nome: string) {
+  return nome
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/** Rodada aberta (mercado aberto) ou, se não houver, a próxima planejada. */
+async function proximaRodada(db: SupabaseClient) {
+  const { data } = await db
+    .from("rodadas")
+    .select("numero, status")
+    .in("status", ["aberta", "planejada"])
+    .order("numero")
+    .limit(1)
+    .maybeSingle();
+  return data?.numero as number | undefined;
+}
+
+/** Suspensos pelos cartões: vermelho na rodada anterior, ou o amarelo da rodada anterior fechou um ciclo de 3. */
+async function suspensos(db: SupabaseClient, rodada: number) {
+  const { data } = await db.from("scouts").select("jogador_id, rodada, valores").lt("rodada", rodada);
+  const porJogador = new Map<number, { amarelos: number; ultimaCa: number; vermelho: boolean }>();
+  for (const s of data ?? []) {
+    const v = (s.valores ?? {}) as Record<string, number>;
+    const r = porJogador.get(s.jogador_id) ?? { amarelos: 0, ultimaCa: 0, vermelho: false };
+    r.amarelos += v.CA ?? 0;
+    if (s.rodada === rodada - 1) {
+      r.ultimaCa = v.CA ?? 0;
+      r.vermelho = (v.CV ?? 0) > 0;
+    }
+    porJogador.set(s.jogador_id, r);
+  }
+  const saida = new Map<number, Situacao>();
+  for (const [id, r] of porJogador) {
+    if (r.vermelho) saida.set(id, { status: "suspenso", motivo: "Cartão vermelho na rodada anterior" });
+    else if (r.ultimaCa > 0 && Math.floor(r.amarelos / 3) > Math.floor((r.amarelos - r.ultimaCa) / 3))
+      saida.set(id, { status: "suspenso", motivo: "3º cartão amarelo" });
+  }
+  return saida;
+}
+
+/** Quem começou jogando no último jogo de cada clube (gravado na importação da ESPN). */
+async function titularesDoUltimoJogo(db: SupabaseClient, rodada: number, jogadores: JogadorDb[]) {
+  const { data } = await db.from("scouts").select("jogador_id, rodada, titular").lt("rodada", rodada).not("titular", "is", null);
+  const clubeDe = new Map(jogadores.map((j) => [j.id, j.clube_id]));
+  const ultimaDoClube = new Map<number, number>();
+  for (const s of data ?? []) {
+    const c = clubeDe.get(s.jogador_id);
+    if (c !== undefined) ultimaDoClube.set(c, Math.max(ultimaDoClube.get(c) ?? 0, s.rodada));
+  }
+  return new Set(
+    (data ?? [])
+      .filter((s) => s.titular && ultimaDoClube.get(clubeDe.get(s.jogador_id) ?? -1) === s.rodada)
+      .map((s) => s.jogador_id as number),
+  );
+}
+
+/** Pergunta ao Gemini, com pesquisa Google, a provável escalação de um clube. */
+async function perguntarIa(clube: Clube, rodada: number, elenco: JogadorDb[]) {
+  const chaveApi = process.env.GEMINI_API_KEY;
+  if (!chaveApi) throw new Error("Falta configurar GEMINI_API_KEY (grátis em aistudio.google.com).");
+  const modelo = process.env.GEMINI_MODEL || MODELO_PADRAO;
+  const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const nomes = elenco.filter((j) => j.posicao !== "TEC").map((j) => j.nome);
+
+  const pergunta = `Hoje é ${hoje}. Pesquise na internet notícias recentes (últimos 4 dias; ge.globo, UOL, Lance, ESPN, sites do clube)
+sobre a provável escalação do ${clube.nome} para o próximo jogo do Campeonato Brasileiro (rodada ${rodada}).
+Elenco cadastrado: ${nomes.join(", ")}.
+Responda SOMENTE com um JSON, sem texto antes ou depois, no formato:
+{"encontrou": true, "jogadores": [{"nome": "nome como está no elenco", "status": "provavel" | "duvida" | "fora", "motivo": "frase curta"}]}
+Regras: "provavel" = está na provável escalação titular; "duvida" = dúvida para o jogo; "fora" = lesionado, suspenso,
+poupado, convocado ou fora dos relacionados. Inclua só jogadores citados nas notícias. Se não achar notícia recente
+dessa rodada, responda {"encontrou": false, "jogadores": []}. Não invente.`;
+
+  const resp = await fetch(`${GEMINI}/${modelo}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": chaveApi },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: pergunta }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0 },
+    }),
+    cache: "no-store",
+  });
+  if (!resp.ok) {
+    const corpo = await resp.text().catch(() => "");
+    throw new Error(`Gemini respondeu ${resp.status}${resp.status === 429 ? " (limite grátis do dia)" : ""}: ${corpo.slice(0, 200)}`);
+  }
+  const json = (await resp.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const texto = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+  const bloco = /\{[\s\S]*\}/.exec(texto)?.[0];
+  if (!bloco) return [];
+  try {
+    const r = JSON.parse(bloco) as { encontrou?: boolean; jogadores?: { nome?: string; status?: string; motivo?: string }[] };
+    if (!r.encontrou) return [];
+    return (r.jogadores ?? []).filter(
+      (j): j is { nome: string; status: "provavel" | "duvida" | "fora"; motivo?: string } =>
+        typeof j.nome === "string" && ["provavel", "duvida", "fora"].includes(String(j.status)),
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Acha o jogador do elenco pelo nome que a IA devolveu (completo, ou apelido contido no nome). */
+function acharNoElenco(elenco: JogadorDb[], nome: string) {
+  const k = chave(nome);
+  if (!k) return undefined;
+  const exato = elenco.find((j) => chave(j.nome) === k);
+  if (exato) return exato;
+  const parecidos = elenco.filter((j) => chave(j.nome).includes(k) || k.includes(chave(j.nome)));
+  return parecidos.length === 1 ? parecidos[0] : undefined;
+}
+
+/**
+ * Atualiza a situação de todos os jogadores ativos para a próxima rodada.
+ * Custa 1 pedido ao Gemini por clube (20 por vez).
+ */
+export async function atualizarProvaveis() {
+  const db = createAdminClient();
+  const rodada = await proximaRodada(db);
+  if (!rodada) return { rodada: null, clubesComNoticia: 0, suspensos: 0, provaveis: 0, duvidas: 0, fora: 0, avisos: [] as string[] };
+
+  const [{ data: clubes }, { data: jogadores }] = await Promise.all([
+    db.from("clubes").select("id, nome").eq("ativo", true),
+    db.from("jogadores").select("id, nome, clube_id, posicao").eq("ativo", true),
+  ]);
+  const lista = (jogadores ?? []) as JogadorDb[];
+
+  const situacao = new Map<number, Situacao>();
+  const avisos: string[] = [];
+  let clubesComNoticia = 0;
+
+  // notícias (IA): um clube de cada vez, para não estourar o limite por minuto
+  let iaParou = false;
+  for (const clube of (clubes ?? []) as Clube[]) {
+    if (iaParou) break;
+    const elenco = lista.filter((j) => j.clube_id === clube.id);
+    try {
+      const achados = await perguntarIa(clube, rodada, elenco);
+      if (achados.length) clubesComNoticia++;
+      for (const a of achados) {
+        const j = acharNoElenco(elenco, a.nome);
+        if (j) situacao.set(j.id, { status: a.status, motivo: (a.motivo ?? "").slice(0, 200) });
+      }
+    } catch (e) {
+      avisos.push(`${clube.nome}: ${(e as Error).message}`);
+      // sem chave ou sem cota: não adianta tentar os outros clubes
+      if (/GEMINI_API_KEY|429|403/.test((e as Error).message)) iaParou = true;
+    }
+  }
+
+  // clube sem notícia: titular do último jogo é provável
+  const comNoticia = new Set([...situacao.keys()].map((id) => lista.find((j) => j.id === id)?.clube_id));
+  for (const id of await titularesDoUltimoJogo(db, rodada, lista)) {
+    const j = lista.find((x) => x.id === id);
+    if (j && !comNoticia.has(j.clube_id) && !situacao.has(id))
+      situacao.set(id, { status: "provavel", motivo: "Titular no último jogo" });
+  }
+
+  // suspensão pelos cartões vale mais que qualquer notícia
+  const susp = await suspensos(db, rodada);
+  for (const [id, s] of susp) situacao.set(id, s);
+
+  // grava tudo de uma vez: quem não tem situação fica sem status
+  const agora = new Date().toISOString();
+  const linhas = lista.map((j) => ({
+    id: j.id,
+    nome: j.nome,
+    clube_id: j.clube_id,
+    posicao: j.posicao,
+    status: situacao.get(j.id)?.status ?? null,
+    status_motivo: situacao.get(j.id)?.motivo || null,
+    status_em: agora,
+  }));
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await db.from("jogadores").upsert(linhas.slice(i, i + 500), { onConflict: "id" });
+    if (error) throw new Error(error.message);
+  }
+
+  const contar = (st: StatusJogador) => [...situacao.values()].filter((s) => s.status === st).length;
+  return {
+    rodada,
+    clubesComNoticia,
+    suspensos: contar("suspenso"),
+    provaveis: contar("provavel"),
+    duvidas: contar("duvida"),
+    fora: contar("fora"),
+    avisos,
+  };
+}
+
+/** Já atualizou nas últimas `horas`? Evita gastar a cota a cada sincronização. */
+export async function provaveisRecentes(horas: number) {
+  const db = createAdminClient();
+  const desde = new Date(Date.now() - horas * 3600_000).toISOString();
+  const { count } = await db.from("jogadores").select("id", { count: "exact", head: true }).gte("status_em", desde);
+  return (count ?? 0) > 0;
+}

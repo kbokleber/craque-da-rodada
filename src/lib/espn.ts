@@ -379,7 +379,7 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
 
   const indice = await indiceJogadores(db);
 
-  const linhas = new Map<number, { rodada: number; jogador_id: number; api: Record<string, number> }>();
+  const linhas = new Map<number, { rodada: number; jogador_id: number; titular: boolean; api: Record<string, number> }>();
 
   for (const evento of daRodada) {
     const resumo = await get<Resumo>(`/summary?event=${evento.id}`);
@@ -470,6 +470,7 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
         linhas.set(jogador.id, {
           rodada,
           jogador_id: jogador.id,
+          titular: Boolean(a.starter),
           api: Object.fromEntries(Object.entries(r).filter(([, v]) => v > 0)),
         });
       }

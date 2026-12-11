@@ -30,7 +30,7 @@ async function Conteudo() {
     supabase.from("clubes").select("id, nome, sigla, cor, escudo_url").eq("ativo", true).order("nome").returns<Clube[]>(),
     supabase
       .from("jogadores")
-      .select("id, nome, posicao, preco, clube_id, ativo, espn_id, jogos, forcar_mercado, clubes!inner(ativo)")
+      .select("id, nome, posicao, preco, clube_id, ativo, espn_id, jogos, forcar_mercado, status, status_motivo, clubes!inner(ativo)")
       .eq("ativo", true)
       .eq("clubes.ativo", true)
       // regulares primeiro: mais jogos na temporada, depois os mais caros

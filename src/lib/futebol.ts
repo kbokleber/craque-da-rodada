@@ -36,6 +36,16 @@ export type Jogador = {
   jogos?: number;
   /** admin liberou no mercado mesmo sem jogos na temporada */
   forcar_mercado?: boolean;
+  /** situação para a próxima rodada (ver src/lib/provaveis.ts) */
+  status?: "provavel" | "duvida" | "fora" | "suspenso" | null;
+  status_motivo?: string | null;
+};
+
+export const SITUACAO: Record<NonNullable<Jogador["status"]>, { rotulo: string; cor: string }> = {
+  provavel: { rotulo: "Provável", cor: "#22c55e" },
+  duvida: { rotulo: "Dúvida", cor: "#eab308" },
+  fora: { rotulo: "Fora", cor: "#ef4444" },
+  suspenso: { rotulo: "Suspenso", cor: "#ef4444" },
 };
 
 export type Rodada = {

@@ -49,6 +49,7 @@ temporada fictícia, jogar uma rodada por clique e, no fim, apagar tudo antes do
    - `FOOTBALL_DATA_TOKEN` (cadastro gratuito em football-data.org)
    - `API_FOOTBALL_KEY` (cadastro gratuito em dashboard.api-football.com)
    - `CRON_SECRET` (qualquer texto longo e aleatório)
+   - `GEMINI_API_KEY` (grátis em aistudio.google.com, sem cartão; usada para os prováveis da rodada)
 5. `npm install` e `npm run dev`.
 6. Coloque seu e-mail em `ADMIN_EMAILS` para entrar direto como admin, e pegue os links de convite em
    **Admin → Ligas**.
@@ -63,6 +64,7 @@ temporada fictícia, jogar uma rodada por clique e, no fim, apagar tudo antes do
 5. **Scheduled Tasks:**
    - `node scripts/sincronizar.mjs` em `*/5 * * * *` (calendário e placares; usa só o football-data, grátis)
    - `node scripts/sincronizar.mjs scouts` em `0 12,23 * * *` (scouts da rodada na API-Football, 2 consultas por vez, e pontuação automática)
+   - `node scripts/sincronizar.mjs provaveis` em `0 9,15,21 * * *` (prováveis da próxima rodada: suspensos pelos cartões, notícias lidas pelo Gemini e titulares do último jogo; no máximo a cada 6 horas, 20 pedidos grátis ao Gemini)
 6. Ative o *auto deploy*: cada envio para a `main` publica sozinho.
 
 **E-mail do login:** o envio padrão do Supabase tem limite bem baixo de e-mails por hora. Para o grupo todo entrar sem
