@@ -7,6 +7,7 @@ import {
   FORMACOES,
   moeda,
   NOME_POSICAO,
+  pontos,
   POSICOES,
   SITUACAO,
   type Camisa as TipoCamisa,
@@ -692,8 +693,21 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                         {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
                       </div>
                     </div>
-                    <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>
-                      {moeda(j.preco)}
+                    <div className="text-right">
+                      <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>
+                        {moeda(j.preco)}
+                      </div>
+                      {!!j.variacao && (
+                        <div
+                          className={`whitespace-nowrap text-[11px] font-semibold ${
+                            j.variacao > 0 ? "text-verde" : "text-red-400"
+                          }`}
+                          title="Variação na rodada anterior"
+                        >
+                          {j.variacao > 0 ? "▲ +" : "▼ −"}
+                          {pontos(Math.abs(j.variacao))}
+                        </div>
+                      )}
                     </div>
                     <button
                       onClick={() => escalar(j)}

@@ -41,6 +41,8 @@ export type Jogador = {
   forcar_mercado?: boolean;
   /** situação para a próxima rodada (ver src/lib/provaveis.ts) */
   status?: "provavel" | "duvida" | "fora" | "suspenso" | null;
+  /** quanto o preço mudou na rodada anterior (positivo subiu, negativo caiu) */
+  variacao?: number;
   status_motivo?: string | null;
 };
 
