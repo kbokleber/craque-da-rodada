@@ -286,7 +286,9 @@ export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
     if (r.jogos === 0) return ok("Nenhum jogo desta rodada terminou ainda.");
     return ok(
       `Scouts de ${r.jogadores} jogadores em ${r.jogos} jogo(s) (fonte: ${r.fonte}).` +
-        (r.pendentes ? ` ${r.pendentes} jogo(s) ainda não terminaram.` : ""),
+        (r.pendentes ? ` ${r.pendentes} jogo(s) ainda não terminaram.` : "") +
+        ("desarmes" in r && r.desarmes ? ` Desarmes da API-Football em ${r.desarmes.jogadores} jogadores.` : "") +
+        ("avisoDesarmes" in r && r.avisoDesarmes ? ` Desarmes não vieram: ${r.avisoDesarmes}` : ""),
     );
   } catch (e) {
     return erro((e as Error).message);

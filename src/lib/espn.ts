@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Posicao } from "@/lib/futebol";
+import { SCOUTS_COMPLEMENTO } from "@/lib/apiFootball";
 
 // ESPN (site.api.espn.com): gratuita, sem chave e sem limite diário conhecido.
 // Não é uma API oficial, então tudo aqui é defensivo: se algo mudar, cai na API-Football.
@@ -477,6 +478,14 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
   }
 
   if (linhas.size) {
+    // desarmes vêm da API-Football: uma nova leitura da ESPN não pode apagá-los
+    const { data: atuais } = await db.from("scouts").select("jogador_id, api").eq("rodada", rodada);
+    for (const atual of atuais ?? []) {
+      const linha = linhas.get(atual.jogador_id as number);
+      const api = (atual.api ?? {}) as Record<string, number>;
+      if (!linha) continue;
+      for (const k of SCOUTS_COMPLEMENTO) if (api[k] !== undefined) linha.api[k] = api[k];
+    }
     // só a coluna `api` é enviada: o que o admin corrigiu à mão (manuais) fica intacto
     const { error } = await db.from("scouts").upsert([...linhas.values()], { onConflict: "rodada,jogador_id" });
     if (error) throw new ErroEspn(error.message);

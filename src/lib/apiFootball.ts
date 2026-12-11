@@ -28,7 +28,7 @@ type Estatistica = {
   offsides: number | null;
   shots: { total: number | null; on: number | null };
   goals: { total: number | null; conceded: number | null; assists: number | null; saves: number | null };
-  tackles: { total: number | null; interceptions: number | null };
+  tackles: { total: number | null; blocks?: number | null; interceptions: number | null };
   fouls: { drawn: number | null; committed: number | null };
   cards: { yellow: number | null; red: number | null };
   penalty: { missed: number | null; saved: number | null };
@@ -292,6 +292,112 @@ export async function importarElencos() {
     jogadores += registros.length;
   }
   return { clubes, jogadores };
+}
+
+// ------------------------------------------------------------------ complemento da ESPN
+
+/** Scouts que a ESPN não informa e que vêm da API-Football. A importação da ESPN preserva estes. */
+export const SCOUTS_COMPLEMENTO = ["DS"] as const;
+
+/** Chaves de nome: completo e "inicial + sobrenome" (ex.: "Giorgian de Arrascaeta" e "G. de Arrascaeta"). */
+function chavesNome(nome: string) {
+  const partes = nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  if (!partes.length) return [];
+  const chaves = [partes.join("")];
+  if (partes.length > 1) chaves.push(`${partes[0][0]}${partes[partes.length - 1]}`);
+  return chaves;
+}
+
+/**
+ * Completa os scouts da ESPN com o que ela não tem (desarmes), pela API-Football.
+ * Custa 2 consultas por rodada (lista de jogos + detalhes de até 20 jogos). Não cria clubes nem jogadores:
+ * só acrescenta DS em quem já tem scouts da rodada. A API-Football não separa chute bloqueado nem bola na trave.
+ */
+export async function complementarScoutsRodada(rodada: number) {
+  const { db, temporada, liga } = await contexto();
+
+  const jogos = await chamar<Jogo[]>(db, "/fixtures", {
+    league: liga,
+    season: temporada,
+    round: `Regular Season - ${rodada}`,
+  });
+  const encerrados = jogos.filter((j) => FINALIZADOS.includes(j.fixture.status.short)).map((j) => j.fixture.id);
+  if (encerrados.length === 0) return { jogos: 0, jogadores: 0, semPar: 0 };
+
+  const detalhes: Jogo[] = [];
+  for (let i = 0; i < encerrados.length; i += 20) {
+    detalhes.push(...(await chamar<Jogo[]>(db, "/fixtures", { ids: encerrados.slice(i, i + 20).join("-") })));
+  }
+
+  // clubes: pelo id da API já salvo ou pelo nome (sem criar clube novo)
+  const { data: clubes } = await db.from("clubes").select("id, nome, af_id");
+  const clubeDoTime = new Map<number, number>();
+  for (const t of detalhes.flatMap((j) => [j.teams.home, j.teams.away])) {
+    const c =
+      (clubes ?? []).find((c) => c.af_id === t.id) ??
+      (clubes ?? []).find((c) => normalizar(c.nome) === normalizar(t.name)) ??
+      (clubes ?? []).find((c) => normalizar(t.name).includes(normalizar(c.nome)) || normalizar(c.nome).includes(normalizar(t.name)));
+    if (!c) continue;
+    clubeDoTime.set(t.id, c.id);
+    if (c.af_id !== t.id) await db.from("clubes").update({ af_id: t.id }).eq("id", c.id);
+  }
+
+  // só quem já tem scouts desta rodada (veio da ESPN)
+  const { data: daRodada } = await db
+    .from("scouts")
+    .select("jogador_id, api, jogadores!inner(id, nome, clube_id, af_id)")
+    .eq("rodada", rodada);
+  type Linha = { jogador_id: number; api: Record<string, number>; jogadores: { id: number; nome: string; clube_id: number; af_id: number | null } };
+  const linhas = (daRodada ?? []) as unknown as Linha[];
+
+  const atualizar = new Map<number, Record<string, number>>();
+  let semPar = 0;
+  for (const jogo of detalhes) {
+    for (const equipe of jogo.players ?? []) {
+      const clubeId = clubeDoTime.get(equipe.team.id);
+      if (!clubeId) continue;
+      const doClube = linhas.filter((l) => l.jogadores.clube_id === clubeId);
+      for (const { player, statistics } of equipe.players) {
+        const s = statistics[0];
+        if (!s || (s.games.minutes ?? 0) <= 0) continue;
+
+        let alvo = doClube.find((l) => l.jogadores.af_id === player.id);
+        if (!alvo) {
+          const chaves = new Set(chavesNome(player.name));
+          const achados = doClube.filter(
+            (l) => l.jogadores.af_id === null && chavesNome(l.jogadores.nome).some((k) => chaves.has(k)),
+          );
+          const exato = achados.find((l) => chavesNome(l.jogadores.nome)[0] === chavesNome(player.name)[0]);
+          alvo = exato ?? (achados.length === 1 ? achados[0] : undefined);
+          if (alvo) {
+            await db.from("jogadores").update({ af_id: player.id }).eq("id", alvo.jogador_id);
+            alvo.jogadores.af_id = player.id;
+          }
+        }
+        if (!alvo) {
+          semPar++;
+          continue;
+        }
+
+        const api = { ...alvo.api };
+        for (const k of SCOUTS_COMPLEMENTO) delete api[k];
+        const ds = s.tackles.total ?? 0;
+        if (ds > 0) api.DS = ds;
+        atualizar.set(alvo.jogador_id, api);
+      }
+    }
+  }
+
+  for (const [jogadorId, api] of atualizar) {
+    const { error } = await db.from("scouts").update({ api }).eq("rodada", rodada).eq("jogador_id", jogadorId);
+    if (error) throw new ErroApi(error.message);
+  }
+  return { jogos: detalhes.length, jogadores: atualizar.size, semPar };
 }
 
 export async function usoHoje(db: SupabaseClient) {
