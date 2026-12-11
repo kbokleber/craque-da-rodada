@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
 import { moeda, pontos } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
+import { SeletorAbas } from "@/components/SeletorAbas";
 import { Camisa } from "@/components/Camisa";
 import { CAMISA_PADRAO, type Camisa as TipoCamisa } from "@/lib/futebol";
 
@@ -72,7 +73,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
     <div>
       <h1 className="titulo">Classificação</h1>
       {ligas.length > 1 && (
-        <div className="mb-3 sem-barra flex gap-2 overflow-x-auto pb-1">
+        <div className="mb-3 flex flex-wrap gap-2">
           {ligas.map((l) => (
             <Aba key={l.id} href={`/ranking?liga=${l.id}`} ativa={l.id === ligaSel.id}>
               🏆 {l.nome}
@@ -81,15 +82,16 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
         </div>
       )}
       {ligas.length === 1 && <p className="mb-3 text-sm opacity-70">{ligaSel.nome}</p>}
-      <div className="mb-4 sem-barra flex gap-2 overflow-x-auto pb-1">
-        <Aba href={link({})} ativa={!rodadaSel}>
-          Geral
-        </Aba>
-        {(rodadas ?? []).map((r) => (
-          <Aba key={r.numero} href={link({ rodada: r.numero })} ativa={rodadaSel === r.numero}>
-            R{r.numero}
-          </Aba>
-        ))}
+      <div className="mb-4">
+        <SeletorAbas
+          titulo="Classificação"
+          itens={[
+            { href: link({}), rotulo: "Geral", ativo: !rodadaSel },
+            ...[...(rodadas ?? [])]
+              .sort((a, b) => a.numero - b.numero)
+              .map((r) => ({ href: link({ rodada: r.numero }), rotulo: `Rodada ${r.numero}`, curto: `R${r.numero}`, ativo: rodadaSel === r.numero })),
+          ]}
+        />
       </div>
 
       <ol className="cartao divide-y divide-borda p-0">

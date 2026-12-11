@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
 import { NOME_POSICAO, POSICOES, pontos, quemPontua, type MembroTime, type Posicao } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
+import { SeletorAbas } from "@/components/SeletorAbas";
 
 export default function PontuacaoPage({ searchParams }: PageProps<"/pontuacao">) {
   return (
@@ -118,13 +119,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     <div className="space-y-4">
       <h1 className="titulo">Pontuação</h1>
 
-      <div className="sem-barra flex gap-2 overflow-x-auto pb-1">
-        {rodadas.map((r) => (
-          <Aba key={r.numero} href={link({ rodada: r.numero })} ativa={r.numero === rodada.numero}>
-            R{r.numero}
-          </Aba>
-        ))}
-      </div>
+      <SeletorAbas
+        titulo="Rodada"
+        itens={[...rodadas]
+          .sort((a, b) => a.numero - b.numero)
+          .map((r) => ({ href: link({ rodada: r.numero }), rotulo: `Rodada ${r.numero}`, curto: `R${r.numero}`, ativo: r.numero === rodada.numero }))}
+      />
       {!pontuada && (
         <p className="text-xs opacity-70">
           Rodada em andamento: os pontos aparecem conforme os jogos terminam e podem mudar até a rodada ser fechada.
@@ -197,7 +197,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
       <section className="cartao p-0">
         <div className="border-b border-borda px-4 py-3">
           <div className="font-bold">Atletas da rodada {rodada.numero}</div>
-          <div className="mt-2 sem-barra flex gap-2 overflow-x-auto pb-1">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <Aba href={link({ pos: undefined })} ativa={!posFiltro}>
               Todos
             </Aba>
