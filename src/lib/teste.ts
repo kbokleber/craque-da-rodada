@@ -5,6 +5,7 @@ import { buscarJogosTemporada, salvarClubes } from "@/lib/sincronizar";
 import { jogosDaTemporada, mapearClubes } from "@/lib/apiFootball";
 import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
 import { atualizarProvaveis } from "@/lib/provaveis";
+import { definirPrecosIniciais } from "@/lib/precos";
 
 /** Prováveis da rodada aberta da reprise; se falhar, o teste segue sem eles. */
 async function provaveisDaReprise() {
@@ -84,6 +85,12 @@ export async function prepararReprise(supabase: SupabaseClient, de: number, ate:
     const { data: criados } = await supabase.rpc("teste_elencos_ficticios");
     if (Number(criados) > 0 && elencos === "reais") elencos = "parte reais, parte fictícios";
 
+    // preços pela temporada anterior à da reprise; se falhar, ficam todos com o preço padrão
+    try {
+      await definirPrecosIniciais();
+    } catch (e) {
+      console.warn("[teste] preços iniciais indisponíveis:", (e as Error).message);
+    }
     await provaveisDaReprise();
     return { rodadas, jogos: partidas.length, clubes, elencos, temporada };
   } catch (e) {
