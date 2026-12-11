@@ -223,20 +223,29 @@ export async function atualizarProvaveis() {
   const susp = await suspensos(db, rodada);
   for (const [id, s] of susp) situacao.set(id, s);
 
-  // grava tudo de uma vez: quem não tem situação fica sem status
+  // grava só as colunas de situação (nada de nome ou clube: a busca na ESPN pode ter juntado duplicados
+  // ou corrigido o clube de alguém, e a lista lida no começo já estaria velha)
   const agora = new Date().toISOString();
-  const linhas = lista.map((j) => ({
-    id: j.id,
-    nome: j.nome,
-    clube_id: j.clube_id,
-    posicao: j.posicao,
-    status: situacao.get(j.id)?.status ?? null,
-    status_motivo: situacao.get(j.id)?.motivo || null,
-    status_em: agora,
-  }));
-  for (let i = 0; i < linhas.length; i += 500) {
-    const { error } = await db.from("jogadores").upsert(linhas.slice(i, i + 500), { onConflict: "id" });
-    if (error) throw new Error(error.message);
+  const { error: e0 } = await db
+    .from("jogadores")
+    .update({ status: null, status_motivo: null, status_em: agora })
+    .eq("ativo", true);
+  if (e0) throw new Error(e0.message);
+  const grupos = new Map<string, { status: StatusJogador; motivo: string | null; ids: number[] }>();
+  for (const [id, s] of situacao) {
+    const k = `${s.status}|${s.motivo}`;
+    const g = grupos.get(k) ?? { status: s.status, motivo: s.motivo || null, ids: [] };
+    g.ids.push(id);
+    grupos.set(k, g);
+  }
+  for (const g of grupos.values()) {
+    for (let i = 0; i < g.ids.length; i += 200) {
+      const { error } = await db
+        .from("jogadores")
+        .update({ status: g.status, status_motivo: g.motivo, status_em: agora })
+        .in("id", g.ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+    }
   }
 
   const contar = (st: StatusJogador) => [...situacao.values()].filter((s) => s.status === st).length;
