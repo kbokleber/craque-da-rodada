@@ -1,36 +1,50 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { carregarConfiguracao } from "@/lib/dados";
-import type { Perfil } from "@/lib/futebol";
+import type { Configuracao } from "@/lib/dados";
+import type { Perfil, Rodada } from "@/lib/futebol";
 import { garantirAdminInicial } from "@/lib/adminInicial";
+
+type SessaoBanco = {
+  perfil: Perfil | null;
+  config: Configuracao | null;
+  membro: boolean;
+  rodada: Rodada | null;
+  ligas: { id: number; nome: string }[];
+};
+
+/**
+ * Tudo o que a página precisa saber do usuário, em uma ida ao banco.
+ * O login é conferido localmente pela assinatura do token (getClaims), sem chamar o Supabase Auth.
+ * `cache` faz a página e o menu de baixo compartilharem o mesmo resultado na mesma requisição.
+ */
+export const carregarSessao = cache(async () => {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const sub = claims?.claims.sub;
+  if (!sub) return { supabase, user: null, dados: null };
+  const user = { id: sub, email: claims.claims.email as string | undefined };
+
+  const buscar = async () => (await supabase.rpc("sessao_atual")).data as SessaoBanco | null;
+  let dados = await buscar();
+  // admin definido em ADMIN_EMAILS entra mesmo sem convite
+  if ((!dados?.perfil || !dados.perfil.is_admin) && (await garantirAdminInicial(user))) dados = await buscar();
+  return { supabase, user, dados };
+});
 
 /** Usuário logado e convidado, mesmo com inscrição pendente. */
 export async function exigirCadastrado({ permitirSemTime = false } = {}) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user, dados } = await carregarSessao();
   if (!user) redirect("/login");
-
-  const buscar = () =>
-    supabase
-      .from("perfis")
-      .select("id, email, nome, nome_time, camisa, clube_coracao, patrimonio, is_admin, inscricao_paga")
-      .eq("id", user.id)
-      .maybeSingle<Perfil>();
-  let { data: perfil } = await buscar();
-  // admin definido em ADMIN_EMAILS entra mesmo sem convite
-  if ((!perfil || !perfil.is_admin) && (await garantirAdminInicial(user))) ({ data: perfil } = await buscar());
-  if (!perfil) redirect("/auth/sem-convite");
+  const perfil = dados?.perfil;
+  if (!dados || !perfil) redirect("/auth/sem-convite");
   // primeiro acesso: monta o time antes de qualquer coisa
   if (!perfil.nome_time && !permitirSemTime) redirect("/cadastro");
 
-  const config = await carregarConfiguracao(supabase);
   // liberado = admin ou inscrição liberada em pelo menos uma liga
-  const { data: membro } = await supabase.rpc("eh_membro");
-  const liberado = perfil.is_admin || membro === true;
+  const liberado = perfil.is_admin || dados.membro === true;
 
-  return { supabase, user, perfil, config, liberado };
+  return { supabase, user, perfil, config: dados.config, liberado, rodada: dados.rodada, ligas: dados.ligas };
 }
 
 /** Membro liberado pelo admin. Quem está pendente vai para a tela de pagamento. */

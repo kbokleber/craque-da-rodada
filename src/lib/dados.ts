@@ -17,37 +17,6 @@ export type Configuracao = {
   preco_inicial: number;
 };
 
-export async function carregarConfiguracao(supabase: SupabaseClient) {
-  const { data } = await supabase
-    .from("configuracao")
-    .select("nome_liga, taxa_inscricao, chave_pix, instrucoes_pagamento, patrimonio_inicial, codigo_convite, regras_texto, temporada, fechar_minutos_antes, abrir_automatico, ultima_sincronizacao, af_limite_diario, preco_inicial")
-    .eq("id", 1)
-    .single<Configuracao>();
-  return data;
-}
-
-/** A rodada aberta, ou a última que existiu. Também fecha/abre rodadas pelo horário. */
-export async function rodadaAtual(supabase: SupabaseClient) {
-  await supabase.rpc("atualizar_rodadas");
-  const { data: aberta } = await supabase
-    .from("rodadas")
-    .select("numero, status, fecha_em")
-    .eq("status", "aberta")
-    .order("numero")
-    .limit(1)
-    .maybeSingle<Rodada>();
-  if (aberta) return aberta;
-
-  const { data: ultima } = await supabase
-    .from("rodadas")
-    .select("numero, status, fecha_em")
-    .neq("status", "planejada")
-    .order("numero", { ascending: false })
-    .limit(1)
-    .maybeSingle<Rodada>();
-  return ultima;
-}
-
 export const NOME_STATUS: Record<Rodada["status"], string> = {
   planejada: "Planejada",
   aberta: "Mercado aberto",
@@ -85,14 +54,3 @@ export type Liga = {
   chave_pix: string;
   instrucoes_pagamento: string;
 };
-
-/** Ligas que o usuário pode ver (as dele liberadas, ou todas se admin). */
-export async function minhasLigas(supabase: SupabaseClient) {
-  const { data: ids } = await supabase.rpc("minhas_ligas");
-  const lista = ((ids ?? []) as (number | { minhas_ligas: number })[]).map((x) =>
-    typeof x === "number" ? x : x.minhas_ligas,
-  );
-  if (lista.length === 0) return [] as { id: number; nome: string }[];
-  const { data } = await supabase.from("ligas").select("id, nome").in("id", lista).order("id");
-  return (data ?? []) as { id: number; nome: string }[];
-}

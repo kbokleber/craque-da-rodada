@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { minhasLigas } from "@/lib/dados";
 import { moeda, pontos } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
@@ -18,26 +17,23 @@ export default function RankingPage({ searchParams }: PageProps<"/ranking">) {
 type Linha = { id: string; nome: string; detalhe: string; valor: number; camisa: TipoCamisa };
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">["searchParams"] }) {
-  const { supabase, perfil } = await exigirMembro();
+  const { supabase, perfil, ligas } = await exigirMembro();
   const sp = await searchParams;
   const rodadaSel = typeof sp.rodada === "string" ? Number(sp.rodada) : null;
 
-  const ligas = await minhasLigas(supabase);
   const ligaSel = ligas.find((l) => String(l.id) === sp.liga) ?? ligas[0];
   if (!ligaSel) return <p className="cartao mt-6 text-center">Você ainda não está em nenhuma liga.</p>;
-  const { data: membros } = await supabase
-    .from("ranking_liga")
-    .select("usuario_id")
-    .eq("liga_id", ligaSel.id);
+  const [{ data: membros }, { data: rodadas }] = await Promise.all([
+    supabase.from("ranking_liga").select("usuario_id").eq("liga_id", ligaSel.id),
+    supabase
+      .from("rodadas")
+      .select("numero")
+      .in("status", ["fechada", "pontuada"])
+      .order("numero", { ascending: false }),
+  ]);
   const idsLiga = (membros ?? []).map((m) => m.usuario_id as string);
   const link = (q: Record<string, string | number>) =>
     `/ranking?${new URLSearchParams(Object.entries({ liga: ligaSel.id, ...q }).map(([k, v]) => [k, String(v)]))}`;
-
-  const { data: rodadas } = await supabase
-    .from("rodadas")
-    .select("numero")
-    .in("status", ["fechada", "pontuada"])
-    .order("numero", { ascending: false });
 
   let linhas: Linha[] = [];
   if (rodadaSel) {

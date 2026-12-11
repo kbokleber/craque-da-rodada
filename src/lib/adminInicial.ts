@@ -1,5 +1,4 @@
 import "server-only";
-import type { User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** E-mails que são admin desde o início (variável ADMIN_EMAILS, separados por vírgula). */
@@ -13,7 +12,7 @@ export function ehAdminInicial(email: string | undefined) {
 }
 
 /** Cria/atualiza o perfil de um admin inicial: entra sem convite e sem pagar. */
-export async function garantirAdminInicial(user: User) {
+export async function garantirAdminInicial(user: { id: string; email?: string }) {
   if (!ehAdminInicial(user.email)) {
     if (process.env.ADMIN_EMAILS === undefined) console.warn("[admin] ADMIN_EMAILS não configurado");
     return false;

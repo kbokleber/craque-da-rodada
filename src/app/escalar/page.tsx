@@ -3,7 +3,6 @@ import { exigirMembro } from "@/lib/sessao";
 import { CAMISA_PADRAO, dataHora, type Clube, type Jogador, type Rodada } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Contagem } from "@/components/Contagem";
-import { rodadaAtual } from "@/lib/dados";
 import { Escalador } from "./Escalador";
 
 export default function EscalarPage() {
@@ -15,9 +14,7 @@ export default function EscalarPage() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil } = await exigirMembro();
-
-  const atual = await rodadaAtual(supabase);
+  const { supabase, perfil, rodada: atual } = await exigirMembro();
   const rodada: Rodada | null = atual?.status === "aberta" ? atual : null;
 
   if (!rodada) {
