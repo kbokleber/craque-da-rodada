@@ -293,6 +293,23 @@ export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
   }
 }
 
+export async function atualizarProvaveisAdmin(): Promise<Resultado> {
+  await exigirAdmin();
+  try {
+    const { atualizarProvaveis } = await import("@/lib/provaveis");
+    const r = await atualizarProvaveis();
+    revalidatePath("/escalar");
+    if (!r.rodada) return ok("Não há rodada aberta ou planejada.");
+    return ok(
+      `Rodada ${r.rodada}: ${r.provaveis} prováveis, ${r.duvidas} dúvidas, ${r.fora} fora e ${r.suspensos} suspensos. ` +
+        `Notícias encontradas para ${r.clubesComNoticia} clube(s).` +
+        (r.avisos.length ? ` Avisos: ${r.avisos.slice(0, 3).join(" | ")}` : ""),
+    );
+  } catch (e) {
+    return erro((e as Error).message);
+  }
+}
+
 export async function importarElencosApi(): Promise<Resultado> {
   await exigirAdmin();
   try {

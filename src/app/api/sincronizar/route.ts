@@ -2,12 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sincronizarCalendario } from "@/lib/sincronizar";
 import { buscarScoutsRodada } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 
 /**
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
  *   /api/sincronizar           → calendário e placares (football-data.org, grátis)
  *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (ESPN grátis; API-Football de reserva)
  *                                e pontua a rodada sozinho quando todos os jogos terminaram
+ *   /api/sincronizar?provaveis=1 → também atualiza os prováveis da próxima rodada (suspensos, notícias via Gemini,
+ *                                titulares do último jogo), no máximo a cada 6 horas
  */
 export async function GET(request: NextRequest) {
   const segredo = process.env.CRON_SECRET;
@@ -38,7 +41,11 @@ export async function GET(request: NextRequest) {
         scouts = { rodada: rodada.numero, ...r, pontuada };
       }
     }
-    return NextResponse.json({ calendario, scouts });
+    let provaveis = null;
+    if (request.nextUrl.searchParams.get("provaveis") && !(await provaveisRecentes(6))) {
+      provaveis = await atualizarProvaveis();
+    }
+    return NextResponse.json({ calendario, scouts, provaveis });
   } catch (e) {
     return NextResponse.json({ erro: (e as Error).message }, { status: 500 });
   }

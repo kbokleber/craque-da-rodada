@@ -8,6 +8,7 @@ import {
   moeda,
   NOME_POSICAO,
   POSICOES,
+  SITUACAO,
   type Camisa as TipoCamisa,
   type Clube,
   type Jogador,
@@ -122,6 +123,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [busca, setBusca] = useState("");
   const [clubeFiltro, setClubeFiltro] = useState<number | "">("");
+  const [soProvaveis, setSoProvaveis] = useState(false);
   const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, iniciar] = useTransition();
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
@@ -240,6 +242,7 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
           !escalados.includes(j.id) &&
           !Object.values(banco).includes(j.id) &&
           (clubeFiltro === "" || j.clube_id === clubeFiltro) &&
+          (!soProvaveis || j.status === "provavel" || j.posicao === "TEC") &&
           j.nome.toLowerCase().includes(busca.toLowerCase()),
       )
     : [];
@@ -251,6 +254,21 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
 
   const ehReserva = (id: number) => Object.values(banco).includes(id);
   const selReserva = jogadorSel ? ehReserva(jogadorSel.id) : false;
+
+  /** Selo da situação para a próxima rodada (provável, dúvida, fora, suspenso). */
+  const selo = (j: Jogador) => {
+    if (!j.status) return null;
+    const s = SITUACAO[j.status];
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded px-1.5 text-[10px] font-bold leading-4 text-black"
+        style={{ background: s.cor }}
+        title={j.status_motivo ?? s.rotulo}
+      >
+        {s.rotulo}
+      </span>
+    );
+  };
 
   /** Botão de uma vaga: vazia (+) ou com o jogador escalado. */
   const avatar = (j: Jogador, tamanho: number) => {
@@ -298,6 +316,13 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
             <span className="absolute -right-1.5 -top-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-destaque text-[10px] font-black text-black">
               C
             </span>
+          )}
+          {j.status && j.status !== "provavel" && (
+            <span
+              className="absolute -bottom-0.5 -left-1 h-3.5 w-3.5 rounded-full border-2 border-white"
+              style={{ background: SITUACAO[j.status].cor }}
+              title={`${SITUACAO[j.status].rotulo}${j.status_motivo ? `: ${j.status_motivo}` : ""}`}
+            />
           )}
           {luxo === j.id && (
             <span
@@ -518,6 +543,12 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   {NOME_POSICAO[jogadorSel.posicao]} · {clubePorId.get(jogadorSel.clube_id)?.nome} ·{" "}
                   {moeda(jogadorSel.preco)}
                 </div>
+                {jogadorSel.status && (
+                  <div className="mt-1 flex items-center gap-1.5 text-xs">
+                    {selo(jogadorSel)}
+                    {jogadorSel.status_motivo && <span className="opacity-70">{jogadorSel.status_motivo}</span>}
+                  </div>
+                )}
               </div>
               <button onClick={() => setSelecionado(null)} className="text-2xl" aria-label="Fechar">
                 ×
@@ -598,6 +629,10 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   ))}
                 </select>
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={soProvaveis} onChange={(e) => setSoProvaveis(e.target.checked)} />
+                Só prováveis
+              </label>
               <p className="text-xs opacity-70">
                 {mercado.reserva
                   ? limiteMercado === Infinity
@@ -614,7 +649,10 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, ini
                   <li key={j.id} className="flex items-center gap-3 px-4 py-2.5">
                     {avatar(j, 40)}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{j.nome}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-medium">{j.nome}</span>
+                        {selo(j)}
+                      </div>
                       <div className="truncate text-xs opacity-70">
                         {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
                       </div>

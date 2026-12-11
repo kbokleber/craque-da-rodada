@@ -1,9 +1,13 @@
 // Chama a sincronização dentro do container.
 // No Coolify (Scheduled Tasks):
 //   node scripts/sincronizar.mjs          → calendário e placares (grátis, pode rodar a cada poucos minutos)
-//   node scripts/sincronizar.mjs scouts   → também busca scouts na API-Football (2 consultas por vez)
-const scouts = process.argv.includes("scouts") ? "?scouts=1" : "";
-const resp = await fetch(`http://127.0.0.1:3000/api/sincronizar${scouts}`, {
+//   node scripts/sincronizar.mjs scouts   → também busca scouts da rodada (ESPN)
+//   node scripts/sincronizar.mjs provaveis → também atualiza os prováveis (no máximo a cada 6 horas; 20 pedidos ao Gemini)
+const params = new URLSearchParams();
+if (process.argv.includes("scouts")) params.set("scouts", "1");
+if (process.argv.includes("provaveis")) params.set("provaveis", "1");
+const qs = params.size ? `?${params}` : "";
+const resp = await fetch(`http://127.0.0.1:3000/api/sincronizar${qs}`, {
   headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
 });
 console.log(resp.status, await resp.text());

@@ -5,7 +5,7 @@ import { EditarJogador } from "./EditarJogador";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { alternarJogador, importarElencosApi, importarJogadores } from "../actions";
+import { alternarJogador, atualizarProvaveisAdmin, importarElencosApi, importarJogadores } from "../actions";
 
 export default function AdminJogadores({ searchParams }: PageProps<"/admin/jogadores">) {
   return (
@@ -44,6 +44,18 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
         </p>
         <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar os elencos da ESPN?">
           Importar elencos
+        </BotaoAcao>
+      </section>
+
+      <section className="cartao">
+        <h2 className="mb-2 font-semibold">Prováveis da rodada</h2>
+        <p className="mb-3 text-xs opacity-70">
+          Marca cada jogador como provável, dúvida, fora ou suspenso. Suspensos saem dos cartões; o resto vem de uma IA
+          (Gemini, grátis) que lê as notícias de provável escalação de cada clube. Clube sem notícia: quem foi titular no
+          último jogo fica como provável. A sincronização automática faz isso sozinha a cada 6 horas.
+        </p>
+        <BotaoAcao acao={atualizarProvaveisAdmin} className="botao w-full" confirmar="Atualizar os prováveis agora?">
+          Atualizar prováveis
         </BotaoAcao>
       </section>
 
