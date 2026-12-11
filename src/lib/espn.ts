@@ -50,12 +50,12 @@ type Resumo = {
 // status em que o jogo não acontece nesta rodada (adiado, cancelado...) e não segura a pontuação
 const FORA_DA_RODADA = ["STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_ABANDONED", "STATUS_FORFEIT", "STATUS_SUSPENDED"];
 
-async function get<T>(caminho: string): Promise<T> {
+async function get<T>(caminho: string, base = BASE): Promise<T> {
   let ultimo: unknown;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     for (const host of HOSTS) {
       try {
-        const resp = await fetch(`${host}${BASE}${caminho}`, { cache: "no-store", headers: { accept: "application/json" } });
+        const resp = await fetch(`${host}${base}${caminho}`, { cache: "no-store", headers: { accept: "application/json" } });
         if (!resp.ok) throw new ErroEspn(`ESPN respondeu ${resp.status} em ${caminho.split("?")[0]}.`);
         return (await resp.json()) as T;
       } catch (e) {
@@ -518,6 +518,65 @@ export async function titularesDaRodadaEspn(rodada: number) {
     }
   }
   return { jogos: daRodada.length, titulares };
+}
+
+// ------------------------------------------------------------------ temporada anterior (preço inicial)
+
+export type EstatisticaTemporada = {
+  jogos: number;
+  titular: number;
+  stats: Record<string, number>;
+  /** jogos sem sofrer gol do time do atleta e total de jogos do time */
+  timeSemSofrer: number;
+  timeJogos: number;
+};
+
+/**
+ * Números de cada atleta numa temporada inteira, pelos elencos daquela temporada na ESPN.
+ * `liga` = "bra.1" (Série A) ou "bra.2" (Série B). Chave: id do atleta na ESPN.
+ * Custa 1 consulta pelo calendário + 1 por time (cerca de 21).
+ */
+export async function estatisticasDaTemporadaEspn(temporada: number, liga: "bra.1" | "bra.2") {
+  const base = `/apis/site/v2/sports/soccer/${liga}`;
+  const r = await get<{ events?: Evento[] }>(`/scoreboard?dates=${temporada}&limit=500`, base);
+  const semSofrer = new Map<string, number>();
+  const jogosTime = new Map<string, number>();
+  for (const e of r.events ?? []) {
+    const c = e.competitions[0];
+    if (!c?.status.type.completed) continue;
+    for (const t of c.competitors) {
+      const outro = c.competitors.find((x) => x.team.id !== t.team.id);
+      jogosTime.set(t.team.id, (jogosTime.get(t.team.id) ?? 0) + 1);
+      if (Number(outro?.score ?? 1) === 0) semSofrer.set(t.team.id, (semSofrer.get(t.team.id) ?? 0) + 1);
+    }
+  }
+  const saida = new Map<number, EstatisticaTemporada>();
+  for (const [timeId, timeJogos] of jogosTime) {
+    let elenco: { athletes?: { id: string; statistics?: { splits?: { categories?: { stats?: { name: string; value: number | null }[] }[] } } }[] };
+    try {
+      elenco = await get(`/teams/${timeId}/roster?season=${temporada}`, base);
+    } catch {
+      continue;
+    }
+    for (const a of elenco.athletes ?? []) {
+      const stats: Record<string, number> = {};
+      for (const c of a.statistics?.splits?.categories ?? [])
+        for (const st of c.stats ?? []) stats[st.name] = Number(st.value) || 0;
+      const jogos = Math.round(stats.appearances ?? 0);
+      if (jogos <= 0) continue;
+      const atual = saida.get(Number(a.id));
+      // quem jogou por dois times na temporada: fica com o time em que jogou mais
+      if (atual && atual.jogos >= jogos) continue;
+      saida.set(Number(a.id), {
+        jogos,
+        titular: Math.max(jogos - Math.round(stats.subIns ?? 0), 0),
+        stats,
+        timeSemSofrer: semSofrer.get(timeId) ?? 0,
+        timeJogos,
+      });
+    }
+  }
+  return saida;
 }
 
 // ------------------------------------------------------------------ elencos

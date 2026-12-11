@@ -5,7 +5,13 @@ import { EditarJogador } from "./EditarJogador";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { alternarJogador, atualizarProvaveisAdmin, importarElencosApi, importarJogadores } from "../actions";
+import {
+  alternarJogador,
+  atualizarProvaveisAdmin,
+  definirPrecosIniciaisAdmin,
+  importarElencosApi,
+  importarJogadores,
+} from "../actions";
 
 export default function AdminJogadores({ searchParams }: PageProps<"/admin/jogadores">) {
   return (
@@ -44,6 +50,23 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
         </p>
         <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar os elencos da ESPN?">
           Importar elencos
+        </BotaoAcao>
+      </section>
+
+      <section className="cartao">
+        <h2 className="mb-2 font-semibold">Preços iniciais</h2>
+        <p className="mb-3 text-xs opacity-70">
+          Como no Cartola: cada atleta começa com um preço pelo desempenho na temporada anterior (Série A, ou Série B
+          valendo 80%), de F$ 2 a F$ 20. Quem jogou pouco puxa para a média da posição. Quem não jogou o Brasileirão
+          (veio de fora, base) recebe da IA uma nota pela carreira. Só funciona antes da 1ª rodada ser pontuada.
+          Rode depois de importar os elencos.
+        </p>
+        <BotaoAcao
+          acao={definirPrecosIniciaisAdmin}
+          className="botao w-full"
+          confirmar="Recalcular o preço de todos os atletas pela temporada anterior?"
+        >
+          Calcular preços iniciais
         </BotaoAcao>
       </section>
 
