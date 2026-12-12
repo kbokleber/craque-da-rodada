@@ -101,8 +101,27 @@ const TEMPORADA_LIVRE_AF = 2024;
 type ClubeDb = { id: number; nome: string; sigla: string; af_id: number | null };
 type TimeAf = { team: { id: number; name: string; code?: string | null; national?: boolean } };
 
-/** Descobre (e salva) o id de cada clube na API-Football. */
-async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]) {
+// o plano grátis aceita 10 consultas por minuto: uma a cada 6,5 s, e se mesmo assim reclamar, espera 1 minuto
+let ultimaAf = 0;
+async function chamarAf<T>(db: SupabaseClient, caminho: string, params: Record<string, string | number>): Promise<T> {
+  for (let tentativa = 0; ; tentativa++) {
+    const espera = ultimaAf + 6_500 - Date.now();
+    if (espera > 0) await new Promise((r) => setTimeout(r, espera));
+    ultimaAf = Date.now();
+    try {
+      return await chamar<T>(db, caminho, params);
+    } catch (e) {
+      if (tentativa === 0 && /too many|rate ?limit|per minute/i.test((e as Error).message)) {
+        await new Promise((r) => setTimeout(r, 61_000));
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
+/** Descobre (e salva) o id de cada clube na API-Football. Devolve os erros, sem parar. */
+async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[], erros: string[]) {
   const af = LIGA_AF[camp.espn_liga];
   const faltam = clubes.filter((c) => !c.af_id);
   if (!af || !faltam.length) return;
@@ -116,15 +135,23 @@ async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]) {
     }
     return melhor;
   };
-  const daLiga = await chamar<TimeAf[]>(db, "/teams", { league: af.liga, season: TEMPORADA_LIVRE_AF }).catch(() => [] as TimeAf[]);
+  let daLiga: TimeAf[] = [];
+  try {
+    daLiga = await chamarAf<TimeAf[]>(db, "/teams", { league: af.liga, season: TEMPORADA_LIVRE_AF });
+  } catch (e) {
+    erros.push(`times da liga: ${(e as Error).message}`);
+  }
   for (const c of faltam) {
     let t = escolher(c, daLiga);
     if (!t) {
       // clube que não estava na liga em 2024 (ex.: promovido): busca pela palavra mais longa do nome
       const palavra = [...palavras(c.nome)].sort((a, b) => b.length - a.length)[0];
       if (palavra && palavra.length >= 3) {
-        const achados = await chamar<TimeAf[]>(db, "/teams", { search: palavra, country: af.pais }).catch(() => [] as TimeAf[]);
-        t = escolher(c, achados);
+        try {
+          t = escolher(c, await chamarAf<TimeAf[]>(db, "/teams", { search: palavra, country: af.pais }));
+        } catch (e) {
+          erros.push(`${c.nome}: ${(e as Error).message}`);
+        }
       }
     }
     if (!t || clubes.some((o) => o.af_id === t.team.id)) continue;
@@ -133,22 +160,40 @@ async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]) {
   }
 }
 
-/** Elenco (com fotos) dos clubes pedidos, 1 consulta por clube. */
-async function fonteApiFootball(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]): Promise<AtletaFonte[]> {
-  if (!process.env.API_FOOTBALL_KEY || !LIGA_AF[camp.espn_liga] || !clubes.length) return [];
-  await idsAf(db, camp, clubes);
-  const lista: AtletaFonte[] = [];
+/**
+ * Elenco (com fotos) dos clubes pedidos, 1 consulta por clube. Um clube que falha não derruba os outros:
+ * volta em `falharam`, e os atletas dele são procurados de novo na próxima vez.
+ */
+async function fonteApiFootball(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]) {
+  const atletas: AtletaFonte[] = [];
+  const falharam = new Set<number>();
+  const erros: string[] = [];
+  if (!process.env.API_FOOTBALL_KEY || !LIGA_AF[camp.espn_liga] || !clubes.length) return { atletas, falharam, erros };
+  await idsAf(db, camp, clubes, erros);
   for (const c of clubes) {
-    if (!c.af_id) continue;
-    const elenco = await chamar<{ players: { name: string; photo?: string | null; position?: string }[] }[]>(db, "/players/squads", {
-      team: c.af_id,
-    });
-    for (const p of elenco[0]?.players ?? []) {
-      if (!p.photo) continue;
-      lista.push({ nomes: [p.name], clubeNome: c.nome, clubeSigla: c.sigla, foto: p.photo });
+    if (!c.af_id) {
+      falharam.add(c.id);
+      erros.push(`${c.nome}: não achei o clube na API-Football`);
+      continue;
+    }
+    try {
+      const elenco = await chamarAf<{ players: { name: string; photo?: string | null }[] }[]>(db, "/players/squads", {
+        team: c.af_id,
+      });
+      for (const p of elenco[0]?.players ?? []) {
+        if (p.photo) atletas.push({ nomes: [p.name], clubeNome: c.nome, clubeSigla: c.sigla, foto: p.photo });
+      }
+    } catch (e) {
+      falharam.add(c.id);
+      erros.push(`${c.nome}: ${(e as Error).message}`);
+      // limite do dia acabou: não adianta tentar os outros clubes
+      if (/limite diário/i.test((e as Error).message)) {
+        for (const o of clubes) falharam.add(o.id);
+        break;
+      }
     }
   }
-  return lista;
+  return { atletas, falharam, erros };
 }
 
 /** Foto da ESPN de um atleta (nem todo atleta tem). */
@@ -201,18 +246,17 @@ export async function atualizarFotos(campeonatoId: number, forcar = false) {
 
   // 2) API-Football, só para os clubes com atleta ainda sem foto
   let daApiFootball = 0;
+  const falharam = new Set<number>();
   const semFoto = jogadores.filter((j) => !novas.has(j.id) && procurar(j));
   if (semFoto.length) {
-    try {
-      const { data: clubes } = await db.from("clubes").select("id, nome, sigla, af_id").eq("campeonato_id", camp.id).eq("ativo", true);
-      const ids = new Set(semFoto.map((j) => j.clube_id));
-      const atletas = await fonteApiFootball(db, camp, ((clubes ?? []) as ClubeDb[]).filter((c) => ids.has(c.id)));
-      for (const [id, foto] of casarFotos(nossos(semFoto), atletas)) {
-        novas.set(id, foto);
-        daApiFootball++;
-      }
-    } catch (e) {
-      erros.push(`API-Football: ${(e as Error).message}`);
+    const { data: clubes } = await db.from("clubes").select("id, nome, sigla, af_id").eq("campeonato_id", camp.id).eq("ativo", true);
+    const ids = new Set(semFoto.map((j) => j.clube_id));
+    const r = await fonteApiFootball(db, camp, ((clubes ?? []) as ClubeDb[]).filter((c) => ids.has(c.id)));
+    for (const id of r.falharam) falharam.add(id);
+    if (r.erros.length) erros.push(`API-Football: ${r.erros.slice(0, 5).join("; ")}${r.erros.length > 5 ? ` (+${r.erros.length - 5})` : ""}`);
+    for (const [id, foto] of casarFotos(nossos(semFoto), r.atletas)) {
+      novas.set(id, foto);
+      daApiFootball++;
     }
   }
   const erroFonte = erros.length ? erros.join(" · ") : null;
@@ -238,7 +282,8 @@ export async function atualizarFotos(campeonatoId: number, forcar = false) {
     if (error) console.warn("[fotos]", j.id, error.message);
   });
   // quem foi procurado e não tem foto em lugar nenhum: só procura de novo daqui a uma semana
-  const semNada = jogadores.filter((j) => procurar(j) && !novas.has(j.id)).map((j) => j.id);
+  // (quem é de um clube em que a API-Football falhou fica sem carimbo, para tentar de novo amanhã)
+  const semNada = jogadores.filter((j) => procurar(j) && !novas.has(j.id) && !falharam.has(j.clube_id)).map((j) => j.id);
   for (let i = 0; i < semNada.length; i += 200)
     await db.from("jogadores").update({ foto_verificada_em: quando }).in("id", semNada.slice(i, i + 200));
   await db.from("campeonatos").update({ ultima_atualizacao_fotos: quando }).eq("id", camp.id);
