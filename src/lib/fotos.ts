@@ -105,9 +105,10 @@ type TimeAf = { team: { id: number; name: string; code?: string | null; national
 let ultimaAf = 0;
 async function chamarAf<T>(db: SupabaseClient, caminho: string, params: Record<string, string | number>): Promise<T> {
   for (let tentativa = 0; ; tentativa++) {
-    const espera = ultimaAf + 6_500 - Date.now();
-    if (espera > 0) await new Promise((r) => setTimeout(r, espera));
-    ultimaAf = Date.now();
+    // reserva o horário antes de esperar: chamadas ao mesmo tempo (admin e sincronização) ficam em fila
+    const horario = Math.max(Date.now(), ultimaAf + 6_500);
+    ultimaAf = horario;
+    if (horario > Date.now()) await new Promise((r) => setTimeout(r, horario - Date.now()));
     try {
       return await chamar<T>(db, caminho, params);
     } catch (e) {
@@ -120,11 +121,16 @@ async function chamarAf<T>(db: SupabaseClient, caminho: string, params: Record<s
   }
 }
 
-/** Descobre (e salva) o id de cada clube na API-Football. Devolve os erros, sem parar. */
+const esgotou = (e: unknown) => /limite diário/i.test((e as Error).message);
+
+/**
+ * Descobre (e salva) o id de cada clube na API-Football. Junta os erros sem parar, a não ser que o limite do dia
+ * acabe: aí devolve true na hora, sem gastar mais tentativas.
+ */
 async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[], erros: string[]) {
   const af = LIGA_AF[camp.espn_liga];
   const faltam = clubes.filter((c) => !c.af_id);
-  if (!af || !faltam.length) return;
+  if (!af || !faltam.length) return false;
   const escolher = (c: ClubeDb, times: TimeAf[]) => {
     let melhor: TimeAf | undefined;
     let nota = 1;
@@ -140,6 +146,7 @@ async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[], er
     daLiga = await chamarAf<TimeAf[]>(db, "/teams", { league: af.liga, season: TEMPORADA_LIVRE_AF });
   } catch (e) {
     erros.push(`times da liga: ${(e as Error).message}`);
+    if (esgotou(e)) return true;
   }
   for (const c of faltam) {
     let t = escolher(c, daLiga);
@@ -151,6 +158,7 @@ async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[], er
           t = escolher(c, await chamarAf<TimeAf[]>(db, "/teams", { search: palavra, country: af.pais }));
         } catch (e) {
           erros.push(`${c.nome}: ${(e as Error).message}`);
+          if (esgotou(e)) return true;
         }
       }
     }
@@ -158,6 +166,7 @@ async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[], er
     const { error } = await db.from("clubes").update({ af_id: t.team.id }).eq("id", c.id);
     if (!error) c.af_id = t.team.id;
   }
+  return false;
 }
 
 /**
@@ -169,7 +178,10 @@ async function fonteApiFootball(db: SupabaseClient, camp: Campeonato, clubes: Cl
   const falharam = new Set<number>();
   const erros: string[] = [];
   if (!process.env.API_FOOTBALL_KEY || !LIGA_AF[camp.espn_liga] || !clubes.length) return { atletas, falharam, erros };
-  await idsAf(db, camp, clubes, erros);
+  if (await idsAf(db, camp, clubes, erros)) {
+    for (const c of clubes) falharam.add(c.id);
+    return { atletas, falharam, erros };
+  }
   for (const c of clubes) {
     if (!c.af_id) {
       falharam.add(c.id);
@@ -187,7 +199,7 @@ async function fonteApiFootball(db: SupabaseClient, camp: Campeonato, clubes: Cl
       falharam.add(c.id);
       erros.push(`${c.nome}: ${(e as Error).message}`);
       // limite do dia acabou: não adianta tentar os outros clubes
-      if (/limite diário/i.test((e as Error).message)) {
+      if (esgotou(e)) {
         for (const o of clubes) falharam.add(o.id);
         break;
       }
