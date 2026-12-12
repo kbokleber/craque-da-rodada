@@ -8,6 +8,7 @@ const ABAS = [
   { href: "/admin/jogadores", rotulo: "Jogadores" },
   { href: "/admin/scouts", rotulo: "Scouts" },
   { href: "/admin/testes", rotulo: "Testes" },
+  { href: "/admin/logs", rotulo: "Logs" },
 ];
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
