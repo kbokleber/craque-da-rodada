@@ -99,7 +99,7 @@ const LIGA_AF: Record<string, { liga: number; pais: string }> = {
 const TEMPORADA_LIVRE_AF = 2024;
 
 type ClubeDb = { id: number; nome: string; sigla: string; af_id: number | null };
-type TimeAf = { team: { id: number; name: string; code?: string | null; national?: boolean } };
+type TimeAf = { team: { id: number; name: string; code?: string | null; country?: string | null; national?: boolean } };
 
 // o plano grátis aceita 10 consultas por minuto: uma a cada 6,5 s, e se mesmo assim reclamar, espera 1 minuto
 let ultimaAf = 0;
@@ -155,7 +155,9 @@ async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[], er
       const palavra = [...palavras(c.nome)].sort((a, b) => b.length - a.length)[0];
       if (palavra && palavra.length >= 3) {
         try {
-          t = escolher(c, await chamarAf<TimeAf[]>(db, "/teams", { search: palavra, country: af.pais }));
+          // a API não aceita search junto com country: filtra o país na resposta
+          const achados = await chamarAf<TimeAf[]>(db, "/teams", { search: palavra });
+          t = escolher(c, achados.filter((x) => !x.team.country || x.team.country === af.pais));
         } catch (e) {
           erros.push(`${c.nome}: ${(e as Error).message}`);
           if (esgotou(e)) return true;
@@ -266,7 +268,7 @@ export async function atualizarFotos(campeonatoId: number, forcar = false) {
     const r = await fonteApiFootball(db, camp, ((clubes ?? []) as ClubeDb[]).filter((c) => ids.has(c.id)));
     for (const id of r.falharam) falharam.add(id);
     if (r.erros.length) erros.push(`API-Football: ${r.erros.slice(0, 5).join("; ")}${r.erros.length > 5 ? ` (+${r.erros.length - 5})` : ""}`);
-    for (const [id, foto] of casarFotos(nossos(semFoto), r.atletas)) {
+    for (const [id, foto] of casarFotos(nossos(semFoto), r.atletas, nossos(jogadores))) {
       novas.set(id, foto);
       daApiFootball++;
     }

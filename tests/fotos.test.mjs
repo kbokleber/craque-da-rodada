@@ -74,3 +74,35 @@ test("nome abreviado da API-Football", () => {
   );
   assert.equal(r.get(1), "af/1");
 });
+
+test("só o primeiro nome casa no mesmo clube, se for o único com esse nome", () => {
+  const fonte = [
+    { nomes: ["Saúl"], clubeNome: "Flamengo", clubeSigla: "FLA", foto: "af/saul" },
+    { nomes: ["Gabriel"], clubeNome: "Flamengo", clubeSigla: "FLA", foto: "af/gabriel" },
+  ];
+  const r = casarFotos(
+    [
+      { id: 1, nome: "Saúl Ñíguez", clubeNome: "Flamengo", clubeSigla: "FLA" },
+      { id: 2, nome: "Gabriel Werneck", clubeNome: "Flamengo", clubeSigla: "FLA" },
+      { id: 3, nome: "Gabriel Amancio", clubeNome: "Flamengo", clubeSigla: "FLA" },
+      { id: 4, nome: "Saúl Ñíguez", clubeNome: "Santos", clubeSigla: "SAN" },
+    ],
+    fonte,
+  );
+  assert.equal(r.get(1), "af/saul");
+  assert.equal(r.has(2), false);
+  assert.equal(r.has(3), false);
+  assert.equal(r.has(4), false);
+});
+
+test("primeiro nome não casa se outro do clube (já com foto) tem o mesmo", () => {
+  const r = casarFotos(
+    [{ id: 2, nome: "Gabriel Werneck", clubeNome: "Flamengo", clubeSigla: "FLA" }],
+    [{ nomes: ["Gabriel"], clubeNome: "Flamengo", clubeSigla: "FLA", foto: "af/gabi" }],
+    [
+      { id: 1, nome: "Gabriel Barbosa", clubeNome: "Flamengo", clubeSigla: "FLA" },
+      { id: 2, nome: "Gabriel Werneck", clubeNome: "Flamengo", clubeSigla: "FLA" },
+    ],
+  );
+  assert.equal(r.size, 0);
+});

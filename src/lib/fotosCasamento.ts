@@ -49,7 +49,7 @@ export function notaClube(nosso: { nome: string; sigla: string }, fonte: { nome:
   return iguais ? 1 : 0;
 }
 
-/** Quanto o nome da fonte parece o nosso: 0 (nada) a 3 (igual). */
+/** Quanto o nome da fonte parece o nosso: 0 (nada), 1 (só o primeiro nome), 2 (parecido) ou 3 (igual). */
 export function notaNome(nosso: string, nomesFonte: string[]) {
   const n = normalizar(nosso);
   if (!n) return 0;
@@ -72,6 +72,13 @@ export function notaNome(nosso: string, nomesFonte: string[]) {
     return resto.length >= 1 && nossas[0].startsWith(m[1].toLowerCase()) && resto.every((p) => nossas.slice(1).includes(p));
   }))
     return 2;
+  // a fonte só tem o primeiro nome ("Saúl" para "Saúl Ñíguez", "Arthur" para "Arthur Gabriel"). Fraco: casarFotos só
+  // aceita no mesmo clube e se ninguém mais do clube disputar a mesma foto
+  if (nossas.length >= 2 && nomesFonte.some((f) => {
+    const pf = palavras(f);
+    return pf.length === 1 && pf[0] === nossas[0];
+  }))
+    return 1;
   return 0;
 }
 
@@ -79,10 +86,18 @@ export function notaNome(nosso: string, nomesFonte: string[]) {
  * Para cada atleta nosso, a foto do atleta da fonte que é ele. Só casa quando não há dúvida:
  * o melhor nome tem de ser único (no mesmo clube, quando o nome se repete em clubes diferentes).
  * Nome de uma palavra só ("Pedro") exige o mesmo clube.
+ * `todosDoClube`: todos os atletas dos clubes (também os que já têm foto), para o casamento só pelo primeiro nome
+ * não dar a foto de um ao outro com o mesmo primeiro nome.
  */
-export function casarFotos(nossos: AtletaNosso[], fonte: AtletaFonte[]) {
+export function casarFotos(nossos: AtletaNosso[], fonte: AtletaFonte[], todosDoClube: AtletaNosso[] = nossos) {
   const resultado = new Map<number, string>();
   const usados = new Map<string, number>();
+  // quantos atletas nossos do mesmo clube começam com o mesmo primeiro nome (casamento fraco só quando é um só)
+  const fracos = new Map<string, number>();
+  for (const j of todosDoClube) {
+    const k = `${j.clubeNome}|${palavras(j.nome)[0]}`;
+    fracos.set(k, (fracos.get(k) ?? 0) + 1);
+  }
   for (const j of nossos) {
     let melhor = 0;
     let candidatos: AtletaFonte[] = [];
@@ -104,6 +119,7 @@ export function casarFotos(nossos: AtletaNosso[], fonte: AtletaFonte[]) {
     let escolhido: AtletaFonte | undefined;
     if (doClube.length === 1) escolhido = doClube[0];
     else if (!doClube.length && !umaPalavra && candidatos.length === 1 && melhor === 3) escolhido = candidatos[0];
+    if (escolhido && melhor === 1 && fracos.get(`${j.clubeNome}|${palavras(j.nome)[0]}`)! > 1) escolhido = undefined;
     if (!escolhido) continue;
     // a mesma foto para dois atletas nossos é sinal de casamento errado: nenhum dos dois fica com ela
     const outro = usados.get(escolhido.foto);
