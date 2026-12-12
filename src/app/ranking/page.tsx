@@ -19,7 +19,7 @@ export default function RankingPage({ searchParams }: PageProps<"/ranking">) {
 type Linha = { id: string; time: string; dono: string; detalhe: string; valor: number; camisa: TipoCamisa };
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">["searchParams"] }) {
-  const { supabase, perfil, ligas } = await exigirMembro();
+  const { supabase, perfil, ligas, camp } = await exigirMembro();
   const sp = await searchParams;
   const rodadaSel = typeof sp.rodada === "string" ? Number(sp.rodada) : null;
 
@@ -30,6 +30,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
     supabase
       .from("rodadas")
       .select("numero")
+      .eq("campeonato_id", camp)
       .in("status", ["fechada", "pontuada"])
       .order("numero", { ascending: false }),
   ]);
@@ -42,6 +43,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
     const { data } = await supabase
       .from("escalacoes")
       .select("usuario_id, pontos, formacao, perfis(nome, nome_time, camisa)")
+      .eq("campeonato_id", camp)
       .eq("rodada", rodadaSel)
       .in("usuario_id", idsLiga)
       .order("pontos", { ascending: false, nullsFirst: false });

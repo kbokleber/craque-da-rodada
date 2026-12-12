@@ -29,9 +29,9 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
   const id = Number((await params).id);
   const { data: liga } = await supabase
     .from("ligas")
-    .select("id, nome, codigo_convite, taxa_inscricao, chave_pix, instrucoes_pagamento")
+    .select("id, nome, codigo_convite, taxa_inscricao, chave_pix, instrucoes_pagamento, campeonatos(nome)")
     .eq("id", id)
-    .maybeSingle<Liga>();
+    .maybeSingle<Liga & { campeonatos: { nome: string } | null }>();
   if (!liga) notFound();
 
   const { data } = await supabase
@@ -46,7 +46,10 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
 
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-bold">🏆 {liga.nome}</h2>
+      <div>
+        <h2 className="text-xl font-bold">🏆 {liga.nome}</h2>
+        {liga.campeonatos && <p className="text-sm opacity-70">Campeonato: {liga.campeonatos.nome}</p>}
+      </div>
 
       <section className="cartao">
         <h3 className="mb-1 font-bold">Link de convite</h3>
@@ -90,7 +93,7 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
                 )}
                 <BotaoAcao
                   acao={removerDaLiga.bind(null, id, m.usuario_id)}
-                  confirmar="Tirar esta pessoa da liga? O time dela continua nas outras ligas."
+                  confirmar="Tirar esta pessoa da liga? O time dela continua nas outras ligas do mesmo campeonato."
                 >
                   Tirar da liga
                 </BotaoAcao>

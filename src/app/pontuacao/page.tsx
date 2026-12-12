@@ -37,12 +37,13 @@ type Scout = { jogador_id: number; valores: Record<string, number>; pontos: numb
 const ORDEM: Record<Posicao, number> = { GOL: 0, LAT: 1, ZAG: 2, MEI: 3, ATA: 4, TEC: 5 };
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao">["searchParams"] }) {
-  const { supabase, perfil } = await exigirMembro();
+  const { supabase, perfil, camp } = await exigirMembro();
   const sp = await searchParams;
 
   const { data: rodadas } = await supabase
     .from("rodadas")
     .select("numero, status")
+    .eq("campeonato_id", camp)
     .in("status", ["fechada", "pontuada"])
     .order("numero", { ascending: false });
   if (!rodadas?.length) {
@@ -69,12 +70,14 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
     supabase
       .from("escalacoes")
       .select("id, pontos, formacao, capitao_id, perfis(nome, nome_time), escalacao_jogadores(jogador_id, reserva, luxo, entrou)")
+      .eq("campeonato_id", camp)
       .eq("rodada", rodada.numero)
       .eq("usuario_id", timeId)
       .maybeSingle(),
     supabase
       .from("scouts")
       .select("jogador_id, valores, pontos, variacao")
+      .eq("campeonato_id", camp)
       .eq("rodada", rodada.numero)
       .order("pontos", { ascending: false })
       .limit(1000),

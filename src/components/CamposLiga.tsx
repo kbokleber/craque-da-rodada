@@ -1,9 +1,24 @@
 import type { Liga } from "@/lib/dados";
 
 /** Campos do formulário de liga (criar e editar). */
-export function CamposLiga({ liga }: { liga?: Liga }) {
+export function CamposLiga({ liga, campeonatos }: { liga?: Liga; campeonatos?: { id: number; nome: string }[] }) {
   return (
     <>
+      {campeonatos && (
+        <label className="block text-sm">
+          Campeonato
+          <select name="campeonato_id" required defaultValue={campeonatos[0]?.id} className="campo mt-1">
+            {campeonatos.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs opacity-70">
+            Não dá para trocar depois: a liga pontua as rodadas desse campeonato.
+          </span>
+        </label>
+      )}
       <label className="block text-sm">
         Nome da liga
         <input name="nome" defaultValue={liga?.nome} required className="campo mt-1" placeholder="Ex.: Liga da Firma" />

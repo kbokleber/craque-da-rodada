@@ -16,11 +16,12 @@ export default function AdminRodadas() {
 }
 
 async function Conteudo() {
-  const { supabase, config } = await exigirAdmin();
-  await supabase.rpc("atualizar_rodadas");
+  const { supabase, config, camp, campeonato } = await exigirAdmin();
+  await supabase.rpc("atualizar_rodadas", { p_campeonato: camp });
   const { data: rodadas } = await supabase
     .from("rodadas")
     .select("numero, status, fecha_em")
+    .eq("campeonato_id", camp)
     .order("numero", { ascending: false })
     .returns<Rodada[]>();
   const proxima = (rodadas?.[0]?.numero ?? 0) + 1;
@@ -28,9 +29,9 @@ async function Conteudo() {
   return (
     <div className="space-y-6">
       <section className="cartao">
-        <h2 className="mb-1 font-bold">Calendário automático</h2>
+        <h2 className="mb-1 font-bold">Calendário automático · {campeonato?.nome}</h2>
         <p className="mb-3 text-xs opacity-70">
-          Os jogos do Brasileirão vêm do football-data.org. As rodadas são criadas e o mercado fecha sozinho antes do
+          Os jogos de {campeonato?.nome ?? "cada campeonato"} vêm do football-data.org. As rodadas são criadas e o mercado fecha sozinho antes do
           primeiro jogo. Quando você pontua uma rodada, a próxima abre sozinha.
           {config?.ultima_sincronizacao && <> Última atualização: {dataHora(config.ultima_sincronizacao)}.</>}
         </p>
@@ -41,7 +42,7 @@ async function Conteudo() {
         </div>
         <FormAcao acao={salvarCalendario} botao="Salvar">
           <label className="block text-sm">
-            Temporada
+            Temporada{campeonato?.virada_ano ? " (ano em que começa: 2026 = 2026/27)" : ""}
             <input name="temporada" type="number" defaultValue={config?.temporada} className="campo mt-1" />
           </label>
           <label className="block text-sm">

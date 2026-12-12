@@ -14,7 +14,7 @@ export default function EscalarPage() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil, rodada: atual } = await exigirMembro();
+  const { supabase, perfil, rodada: atual, camp, campeonato } = await exigirMembro();
   const rodada: Rodada | null = atual?.status === "aberta" ? atual : null;
 
   if (!rodada) {
@@ -27,10 +27,17 @@ async function Conteudo() {
   }
 
   const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }, { data: partidas }] = await Promise.all([
-    supabase.from("clubes").select("id, nome, sigla, cor, escudo_url").eq("ativo", true).order("nome").returns<Clube[]>(),
+    supabase
+      .from("clubes")
+      .select("id, nome, sigla, cor, escudo_url")
+      .eq("campeonato_id", camp)
+      .eq("ativo", true)
+      .order("nome")
+      .returns<Clube[]>(),
     supabase
       .from("jogadores")
       .select("id, nome, posicao, preco, clube_id, ativo, espn_id, jogos, forcar_mercado, status, status_motivo, clubes!inner(ativo)")
+      .eq("campeonato_id", camp)
       .eq("ativo", true)
       .eq("clubes.ativo", true)
       // regulares primeiro: mais jogos na temporada, depois os mais caros
@@ -42,6 +49,7 @@ async function Conteudo() {
       .from("escalacoes")
       .select("formacao, capitao_id, rodada, escalacao_jogadores(jogador_id, reserva, luxo)")
       .eq("usuario_id", perfil.id)
+      .eq("campeonato_id", camp)
       .order("rodada", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -49,6 +57,7 @@ async function Conteudo() {
     supabase
       .from("scouts")
       .select("jogador_id, variacao")
+      .eq("campeonato_id", camp)
       .eq("rodada", rodada.numero - 1)
       .neq("variacao", 0)
       .limit(2000),
@@ -56,6 +65,7 @@ async function Conteudo() {
     supabase
       .from("partidas")
       .select("id, data_hora, status, mandante_id, visitante_id")
+      .eq("campeonato_id", camp)
       .eq("rodada", rodada.numero)
       .order("data_hora")
       .returns<Confronto[]>(),
@@ -85,6 +95,7 @@ async function Conteudo() {
   return (
     <div>
       <h1 className="titulo mb-1">Escalar · Rodada {rodada.numero}</h1>
+      {campeonato && <p className="text-sm font-semibold text-destaque">{campeonato.nome}</p>}
       <p className="mb-4 text-sm opacity-70">
         Mercado fecha {dataHora(rodada.fecha_em)}
         {rodada.fecha_em && (

@@ -35,12 +35,13 @@ export type Partida = {
   visitante: { nome: string; sigla: string; escudo_url: string | null } | null;
 };
 
-export async function partidasDaRodada(supabase: SupabaseClient, rodada: number) {
+export async function partidasDaRodada(supabase: SupabaseClient, campeonatoId: number, rodada: number) {
   const { data } = await supabase
     .from("partidas")
     .select(
       "id, rodada, data_hora, status, gols_mandante, gols_visitante, mandante:clubes!partidas_mandante_id_fkey(nome, sigla, escudo_url), visitante:clubes!partidas_visitante_id_fkey(nome, sigla, escudo_url)",
     )
+    .eq("campeonato_id", campeonatoId)
     .eq("rodada", rodada)
     .order("data_hora");
   return (data ?? []) as unknown as Partida[];

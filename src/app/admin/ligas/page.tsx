@@ -16,10 +16,13 @@ export default function AdminLigas() {
 
 async function Conteudo() {
   const { supabase } = await exigirAdmin();
-  const { data: ligas } = await supabase
-    .from("ligas")
-    .select("id, nome, taxa_inscricao, liga_membros(inscricao_paga)")
-    .order("id");
+  const [{ data: ligas }, { data: campeonatos }] = await Promise.all([
+    supabase
+      .from("ligas")
+      .select("id, nome, taxa_inscricao, campeonatos(nome), liga_membros(inscricao_paga)")
+      .order("id"),
+    supabase.from("campeonatos").select("id, nome").eq("ativo", true).order("id"),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -36,7 +39,7 @@ async function Conteudo() {
                   <div>
                     <div className="font-semibold">🏆 {l.nome}</div>
                     <div className="text-xs opacity-70">
-                      {membros.length} participante(s) ·{" "}
+                      {(l.campeonatos as unknown as { nome: string } | null)?.nome} · {membros.length} participante(s) ·{" "}
                       {cobra
                         ? Number(l.taxa_inscricao).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
                         : "grátis"}
@@ -58,7 +61,7 @@ async function Conteudo() {
       <section className="cartao">
         <h2 className="mb-3 font-bold">Nova liga</h2>
         <FormAcao acao={criarLiga} botao="Criar liga">
-          <CamposLiga />
+          <CamposLiga campeonatos={campeonatos ?? []} />
         </FormAcao>
       </section>
     </div>

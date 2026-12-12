@@ -27,7 +27,7 @@ const NIVEIS = new Set(["fatal", "error", "warning"]);
 // Rotas do app (formato de padrão, nunca o endereço real). Qualquer outra vira "outra".
 const ROTAS = new Set([
   "/", "/admin", "/admin/jogadores", "/admin/ligas", "/admin/ligas/[id]", "/admin/membros", "/admin/rodadas",
-  "/admin/scouts", "/admin/testes", "/api/saude", "/api/sincronizar", "/auth/callback", "/auth/sem-convite",
+  "/admin/scouts", "/admin/testes", "/api/saude", "/api/sincronizar", "/auth/callback", "/auth/sem-convite", "/campeonato/[id]",
   "/cadastro", "/convite/[codigo]", "/escalar", "/inscricao", "/login", "/perfil", "/pontuacao", "/proxy", "/ranking", "/regras",
 ]);
 

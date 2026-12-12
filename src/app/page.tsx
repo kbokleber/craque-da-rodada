@@ -18,7 +18,7 @@ export default function Inicio() {
 }
 
 async function Painel() {
-  const { supabase, perfil, rodada, ligas } = await exigirMembro();
+  const { supabase, perfil, rodada, ligas, camp, campeonato } = await exigirMembro();
   const liga = ligas[0];
 
   // tudo em paralelo: uma ida ao banco em vez de quatro em fila
@@ -28,10 +28,11 @@ async function Painel() {
           .from("escalacoes")
           .select("pontos, formacao, custo")
           .eq("usuario_id", perfil.id)
+          .eq("campeonato_id", camp)
           .eq("rodada", rodada.numero)
           .maybeSingle()
       : Promise.resolve({ data: null }),
-    rodada ? partidasDaRodada(supabase, rodada.numero) : Promise.resolve([]),
+    rodada ? partidasDaRodada(supabase, camp, rodada.numero) : Promise.resolve([]),
     liga
       ? supabase
           .from("ranking_liga")
@@ -66,7 +67,9 @@ async function Painel() {
       <section className="cartao">
         {rodada ? (
           <>
-            <p className="text-sm opacity-70">Rodada {rodada.numero}</p>
+            <p className="text-sm opacity-70">
+              {campeonato ? `${campeonato.nome} · ` : ""}Rodada {rodada.numero}
+            </p>
             <p className="text-xl font-bold">{NOME_STATUS[rodada.status]}</p>
             {rodada.status === "aberta" && (
               <p className="text-sm opacity-80">

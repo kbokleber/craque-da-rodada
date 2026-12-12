@@ -2,12 +2,14 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Posicao } from "@/lib/futebol";
+import { lerCampeonato, temporadaEfetiva, type Campeonato } from "@/lib/campeonato";
 
 // ESPN (site.api.espn.com): gratuita, sem chave e sem limite diário conhecido.
 // Não é uma API oficial, então tudo aqui é defensivo: se algo mudar, cai na API-Football.
 // O host "site.api" bloqueia (403) IPs de servidores; o "site.web.api" responde igual e libera.
 const HOSTS = ["https://site.web.api.espn.com", "https://site.api.espn.com"];
-const BASE = "/apis/site/v2/sports/soccer/bra.1";
+/** Caminho da API de um campeonato na ESPN (ex.: bra.1, eng.1). */
+const baseDa = (liga: string) => `/apis/site/v2/sports/soccer/${liga}`;
 
 export class ErroEspn extends Error {}
 
@@ -50,7 +52,7 @@ type Resumo = {
 // status em que o jogo não acontece nesta rodada (adiado, cancelado...) e não segura a pontuação
 const FORA_DA_RODADA = ["STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_ABANDONED", "STATUS_FORFEIT", "STATUS_SUSPENDED"];
 
-async function get<T>(caminho: string, base = BASE): Promise<T> {
+async function get<T>(caminho: string, base: string): Promise<T> {
   let ultimo: unknown;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     for (const host of HOSTS) {
@@ -67,12 +69,14 @@ async function get<T>(caminho: string, base = BASE): Promise<T> {
   throw ultimo instanceof ErroEspn ? ultimo : new ErroEspn(`Não consegui falar com a ESPN: ${(ultimo as Error)?.message}`);
 }
 
-async function contexto() {
+type Contexto = { db: SupabaseClient; camp: Campeonato; temporada: number; preco: number; base: string };
+
+async function contexto(campeonatoId: number): Promise<Contexto> {
   const db = createAdminClient();
   const { data: config, error } = await db.from("configuracao").select("*").eq("id", 1).single();
   if (error || !config) throw new ErroEspn(`Não consegui ler a configuração do jogo: ${error?.message ?? "vazia"}`);
-  const temporada = (config.modo_teste && config.temporada_teste) || config.temporada || new Date().getFullYear();
-  return { db, temporada: Number(temporada), preco: Number(config.preco_inicial ?? 5) };
+  const camp = await lerCampeonato(db, campeonatoId);
+  return { db, camp, temporada: temporadaEfetiva(camp), preco: Number(config.preco_inicial ?? 5), base: baseDa(camp.espn_liga) };
 }
 
 // ------------------------------------------------------------------ clubes
@@ -119,8 +123,13 @@ function parecidoNome(a: Clube, b: Clube) {
  * Liga nossos clubes aos times da ESPN: pelo id já salvo, depois pelo nome, depois pela sigla.
  * Quem sobrar é descoberto pelos jogos (o adversário de um clube já ligado, no mesmo horário).
  */
-async function mapearClubes(db: SupabaseClient, eventos: Evento[]) {
-  const { data, error } = await db.from("clubes").select("id, nome, sigla, espn_id").eq("teste", false);
+async function mapearClubes(ctx: Contexto, eventos: Evento[]) {
+  const { db, camp } = ctx;
+  const { data, error } = await db
+    .from("clubes")
+    .select("id, nome, sigla, espn_id")
+    .eq("teste", false)
+    .eq("campeonato_id", camp.id);
   if (error) {
     throw new ErroEspn(
       /espn_id/.test(error.message) ? "Falta rodar a migração 0013_espn.sql no Supabase." : error.message,
@@ -130,7 +139,10 @@ async function mapearClubes(db: SupabaseClient, eventos: Evento[]) {
   const times = new Map<string, TimeEspn>();
   for (const e of eventos) for (const c of e.competitions[0]?.competitors ?? []) times.set(c.team.id, c.team);
 
-  const { data: partidas } = await db.from("partidas").select("mandante_id, visitante_id, data_hora");
+  const { data: partidas } = await db
+    .from("partidas")
+    .select("mandante_id, visitante_id, data_hora")
+    .eq("campeonato_id", camp.id);
   const noCalendario = new Set((partidas ?? []).flatMap((p) => [p.mandante_id, p.visitante_id]));
 
   const porEspn = new Map<number, number>(); // id ESPN → nosso clube
@@ -193,17 +205,25 @@ async function mapearClubes(db: SupabaseClient, eventos: Evento[]) {
     const clube = clubes.find((c) => c.id === id);
     if (clube && clube.espn_id !== espn) {
       // solta o id de quem estiver com ele (ex.: clube rebaixado) antes de gravar
-      await db.from("clubes").update({ espn_id: null }).eq("espn_id", espn).neq("id", id);
+      await db.from("clubes").update({ espn_id: null }).eq("campeonato_id", camp.id).eq("espn_id", espn).neq("id", id);
       await db.from("clubes").update({ espn_id: espn }).eq("id", id);
     }
   }
   return porEspn;
 }
 
+/** Filtro de datas da temporada na ESPN: o ano (Brasileirão) ou de julho a junho (europeu). */
+function datasDaTemporada(camp: Pick<Campeonato, "virada_ano">, temporada: number) {
+  return camp.virada_ano ? `${temporada}0701-${temporada + 1}0630` : String(temporada);
+}
+
 /** Todos os jogos da temporada na ESPN (1 consulta). */
-async function jogosDaTemporada(temporada: number) {
-  const r = await get<{ events?: Evento[] }>(`/scoreboard?dates=${temporada}&limit=500`);
-  if (!r.events?.length) throw new ErroEspn(`A ESPN não tem jogos do Brasileirão ${temporada}.`);
+async function jogosDaTemporada(ctx: Contexto) {
+  const r = await get<{ events?: Evento[] }>(
+    `/scoreboard?dates=${datasDaTemporada(ctx.camp, ctx.temporada)}&limit=500`,
+    ctx.base,
+  );
+  if (!r.events?.length) throw new ErroEspn(`A ESPN não tem jogos de ${ctx.camp.nome} ${ctx.temporada}.`);
   return r.events;
 }
 
@@ -329,23 +349,30 @@ class IndiceJogadores {
   }
 }
 
-async function indiceJogadores(db: SupabaseClient) {
-  const { data: jogadores } = await db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("teste", false);
+async function indiceJogadores(ctx: Contexto) {
+  const { db } = ctx;
+  const { data: jogadores } = await db
+    .from("jogadores")
+    .select("id, nome, clube_id, posicao, espn_id")
+    .eq("teste", false)
+    .eq("campeonato_id", ctx.camp.id)
+    .range(0, 9999);
   return new IndiceJogadores(db, (jogadores ?? []) as JogadorDb[]);
 }
 
 // ------------------------------------------------------------------ scouts
 
 /** Jogos da ESPN que correspondem às partidas de uma rodada (mesmo mandante e visitante, data mais próxima). */
-async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: number) {
-  const { data: partidas } = await db
+async function eventosDaRodada(ctx: Contexto, rodada: number) {
+  const { data: partidas } = await ctx.db
     .from("partidas")
     .select("mandante_id, visitante_id, data_hora, status")
+    .eq("campeonato_id", ctx.camp.id)
     .eq("rodada", rodada);
   if (!partidas?.length) return { daRodada: [] as Evento[], pendentes: 0, porEspn: new Map<number, number>(), aoVivo: [] as Evento[] };
 
-  const eventos = await jogosDaTemporada(temporada);
-  const porEspn = await mapearClubes(db, eventos);
+  const eventos = await jogosDaTemporada(ctx);
+  const porEspn = await mapearClubes(ctx, eventos);
   const espnDoClube = new Map([...porEspn].map(([espn, id]) => [id, espn]));
 
   // acha o jogo da ESPN de cada partida da rodada (mesmo mandante e visitante, data mais próxima)
@@ -381,20 +408,21 @@ async function eventosDaRodada(db: SupabaseClient, rodada: number, temporada: nu
  * Busca os scouts dos jogos encerrados de uma rodada na ESPN.
  * Custa 1 consulta pelo calendário + 1 por jogo, sem limite diário.
  */
-export async function buscarScoutsRodadaEspn(rodada: number) {
-  const { db, temporada, preco } = await contexto();
+export async function buscarScoutsRodadaEspn(campeonatoId: number, rodada: number) {
+  const ctx = await contexto(campeonatoId);
+  const { db, preco } = ctx;
 
-  const { daRodada: encerrados, pendentes, porEspn, aoVivo } = await eventosDaRodada(db, rodada, temporada);
+  const { daRodada: encerrados, pendentes, porEspn, aoVivo } = await eventosDaRodada(ctx, rodada);
   // jogos encerrados e, para as parciais, os que estão rolando agora
   const daRodada = [...encerrados, ...aoVivo];
   if (daRodada.length === 0) return { jogos: 0, jogadores: 0, pendentes, aoVivo: 0 };
 
-  const indice = await indiceJogadores(db);
+  const indice = await indiceJogadores(ctx);
 
   const linhas = new Map<number, { rodada: number; jogador_id: number; titular: boolean; api: Record<string, number> }>();
 
   for (const evento of daRodada) {
-    const resumo = await get<Resumo>(`/summary?event=${evento.id}`);
+    const resumo = await get<Resumo>(`/summary?event=${evento.id}`, ctx.base);
     const encerrado = encerrados.includes(evento);
     const placar = new Map(
       evento.competitions[0].competitors.map((c) => [Number(c.team.id), Number(c.score ?? 0)]),
@@ -504,13 +532,13 @@ export async function buscarScoutsRodadaEspn(rodada: number) {
  * Usado nos prováveis da reprise do modo de teste: a escalação real daquela rodada vira o "provável".
  * Não cria jogadores; só devolve os que já existem no banco.
  */
-export async function titularesDaRodadaEspn(rodada: number) {
-  const { db, temporada } = await contexto();
-  const { daRodada, porEspn } = await eventosDaRodada(db, rodada, temporada);
-  const indice = await indiceJogadores(db);
+export async function titularesDaRodadaEspn(campeonatoId: number, rodada: number) {
+  const ctx = await contexto(campeonatoId);
+  const { daRodada, porEspn } = await eventosDaRodada(ctx, rodada);
+  const indice = await indiceJogadores(ctx);
   const titulares = new Set<number>();
   for (const evento of daRodada) {
-    const resumo = await get<Resumo>(`/summary?event=${evento.id}`);
+    const resumo = await get<Resumo>(`/summary?event=${evento.id}`, ctx.base);
     for (const equipe of resumo.rosters ?? []) {
       const clubeId = porEspn.get(Number(equipe.team.id));
       if (!clubeId) continue;
@@ -544,9 +572,12 @@ export type EstatisticaTemporada = {
  * `liga` = "bra.1" (Série A) ou "bra.2" (Série B). Chave: id do atleta na ESPN.
  * Custa 1 consulta pelo calendário + 1 por time (cerca de 21).
  */
-export async function estatisticasDaTemporadaEspn(temporada: number, liga: "bra.1" | "bra.2") {
-  const base = `/apis/site/v2/sports/soccer/${liga}`;
-  const r = await get<{ events?: Evento[] }>(`/scoreboard?dates=${temporada}&limit=500`, base);
+export async function estatisticasDaTemporadaEspn(temporada: number, liga: string, viradaAno = false) {
+  const base = baseDa(liga);
+  const r = await get<{ events?: Evento[] }>(
+    `/scoreboard?dates=${datasDaTemporada({ virada_ano: viradaAno }, temporada)}&limit=500`,
+    base,
+  );
   const semSofrer = new Map<string, number>();
   const jogosTime = new Map<string, number>();
   for (const e of r.events ?? []) {
@@ -601,12 +632,13 @@ function jogosNaTemporada(estatisticas?: { splits?: { categories?: { stats?: { n
   return 0;
 }
 
-export async function importarElencosEspn() {
-  const { db, temporada, preco } = await contexto();
-  const eventos = await jogosDaTemporada(temporada);
-  const porEspn = await mapearClubes(db, eventos);
+export async function importarElencosEspn(campeonatoId: number) {
+  const ctx = await contexto(campeonatoId);
+  const { db, preco } = ctx;
+  const eventos = await jogosDaTemporada(ctx);
+  const porEspn = await mapearClubes(ctx, eventos);
 
-  const { data: clubes } = await db.from("clubes").select("id, nome, sigla").eq("teste", false);
+  const { data: clubes } = await db.from("clubes").select("id, nome, sigla").eq("teste", false).eq("campeonato_id", ctx.camp.id);
   const nomeClube = new Map((clubes ?? []).map((c) => [c.id, c.nome as string]));
 
   // laterais: quem jogou de lateral no último jogo encerrado de cada time
@@ -621,7 +653,7 @@ export async function importarElencosEspn() {
   }
   for (const e of new Set(ultimo.values())) {
     try {
-      const resumo = await get<Resumo>(`/summary?event=${e.id}`);
+      const resumo = await get<Resumo>(`/summary?event=${e.id}`, ctx.base);
       for (const eq of resumo.rosters ?? [])
         for (const a of eq.roster)
           if (posicaoEmCampo(a.position?.abbreviation, a.position?.name) === "LAT") laterais.add(Number(a.athlete.id));
@@ -630,7 +662,7 @@ export async function importarElencosEspn() {
     }
   }
 
-  const indice = await indiceJogadores(db);
+  const indice = await indiceJogadores(ctx);
   let quantosClubes = 0;
   let jogadores = 0;
   const novosIds: number[] = [];
@@ -646,9 +678,7 @@ export async function importarElencosEspn() {
         position?: { abbreviation?: string };
         statistics?: { splits?: { categories?: { stats?: { name: string; value: number }[] }[] } };
       }[];
-    }>(
-      `/teams/${espnTime}/roster`,
-    );
+    }>(`/teams/${espnTime}/roster`, ctx.base);
     const atletas = elenco.athletes ?? [];
     if (!atletas.length) continue;
 
@@ -679,7 +709,11 @@ export async function importarElencosEspn() {
     if (novos.length) {
       const unicos = [...new Map(novos.map((n) => [n.nome, n])).values()];
       // jogador que trocou de clube: solta o vínculo antigo antes de criar no clube novo
-      await db.from("jogadores").update({ espn_id: null }).in("espn_id", unicos.map((n) => n.espn_id));
+      await db
+        .from("jogadores")
+        .update({ espn_id: null })
+        .eq("campeonato_id", ctx.camp.id)
+        .in("espn_id", unicos.map((n) => n.espn_id));
       const { data: criados, error } = await db.from("jogadores").upsert(unicos, { onConflict: "nome,clube_id" }).select("id");
       if (error) throw new ErroEspn(error.message);
       novosIds.push(...(criados ?? []).map((c) => c.id as number));

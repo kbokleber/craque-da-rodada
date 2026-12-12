@@ -25,15 +25,22 @@ export default function AdminScouts({ searchParams }: PageProps<"/admin/scouts">
 }
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scouts">["searchParams"] }) {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const sp = await searchParams;
 
   const { data: rodadas } = await supabase
     .from("rodadas")
     .select("numero, status")
+    .eq("campeonato_id", camp)
     .in("status", ["aberta", "fechada", "pontuada"])
     .order("numero", { ascending: false });
-  const { data: clubes } = await supabase.from("clubes").select("id, nome, sigla, cor").eq("ativo", true).order("nome").returns<Clube[]>();
+  const { data: clubes } = await supabase
+    .from("clubes")
+    .select("id, nome, sigla, cor")
+    .eq("campeonato_id", camp)
+    .eq("ativo", true)
+    .order("nome")
+    .returns<Clube[]>();
 
   const rodada = typeof sp.rodada === "string" ? Number(sp.rodada) : (rodadas?.find((r) => r.status === "fechada")?.numero ?? rodadas?.[0]?.numero);
   const clube = typeof sp.clube === "string" ? Number(sp.clube) : null;
@@ -54,6 +61,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
     const { data: sc } = await supabase
       .from("scouts")
       .select("jogador_id, valores")
+      .eq("campeonato_id", camp)
       .eq("rodada", rodada)
       .in(
         "jogador_id",
