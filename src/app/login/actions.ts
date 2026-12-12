@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createEmailClient } from "@/lib/supabase/email";
 import { garantirAdminInicial } from "@/lib/adminInicial";
 import { COOKIE_CONVITE, limparCodigo } from "@/lib/convite";
+import { COOKIE_CAMPEONATO, OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO } from "@/lib/campeonato";
+import { cobraInscricao, entrarNaLigaDoConvite, situacaoNaLiga } from "@/lib/conviteServidor";
 
 export type EstadoLogin = { ok: boolean; mensagem: string } | null;
 
@@ -81,9 +83,16 @@ export async function entrarComSenha(_: EstadoLogin, form: FormData): Promise<Es
   const jar = await cookies();
   const convite = limparCodigo(form.get("convite")) ?? limparCodigo(jar.get(COOKIE_CONVITE)?.value);
   if (convite) {
-    const { error: e } = await supabase.rpc("entrar_com_convite", { p_codigo: convite });
-    if (e) console.error("[convite] falha ao entrar:", e.code, e.message);
     jar.delete(COOKIE_CONVITE);
+    const liga = await entrarNaLigaDoConvite(supabase, convite);
+    if (liga) {
+      // abre já no campeonato da liga do convite
+      if (liga.campeonato_id) jar.set(COOKIE_CAMPEONATO, String(liga.campeonato_id), OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO);
+      // liga paga: mostra o Pix na página do convite
+      if (cobraInscricao(liga) && !(await situacaoNaLiga(liga.id, data.user.id)).paga) {
+        redirect(`/convite/${encodeURIComponent(convite)}?entrou=1`);
+      }
+    }
   }
 
   redirect("/");
@@ -95,8 +104,14 @@ export async function esqueciSenha(_: EstadoLogin, form: FormData): Promise<Esta
   if (!email) return { ok: false, mensagem: "Digite um e-mail válido." };
 
   const origem = await origemDoSite();
+  // quem esqueceu a senha no meio de um convite entra na liga quando abrir o link
+  const convite =
+    limparCodigo(form.get("convite")) ?? limparCodigo((await cookies()).get(COOKIE_CONVITE)?.value);
+  const retorno = new URL(`${origem}/auth/callback`);
+  retorno.searchParams.set("redefinir", "1");
+  if (convite) retorno.searchParams.set("convite", convite);
   const { error } = await createEmailClient().auth.resetPasswordForEmail(email, {
-    redirectTo: `${origem}/auth/callback?redefinir=1`,
+    redirectTo: retorno.toString(),
   });
   if (error) {
     console.error("[login] falha ao enviar redefinição de senha:", error.status, error.code, error.message);

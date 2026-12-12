@@ -4,6 +4,7 @@ import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { CamposLiga } from "@/components/CamposLiga";
+import { LinkConvite } from "@/components/LinkConvite";
 import { criarLiga } from "../actions";
 
 export default function AdminLigas() {
@@ -19,7 +20,7 @@ async function Conteudo() {
   const [{ data: ligas }, { data: campeonatos }] = await Promise.all([
     supabase
       .from("ligas")
-      .select("id, nome, taxa_inscricao, campeonatos(nome), liga_membros(inscricao_paga)")
+      .select("id, nome, codigo_convite, taxa_inscricao, campeonatos(nome), liga_membros(inscricao_paga)")
       .order("id"),
     supabase.from("campeonatos").select("id, nome").eq("ativo", true).order("id"),
   ]);
@@ -33,13 +34,14 @@ async function Conteudo() {
             const membros = (l.liga_membros ?? []) as { inscricao_paga: boolean }[];
             const cobra = Number(l.taxa_inscricao) > 0;
             const pendentes = cobra ? membros.filter((m) => !m.inscricao_paga).length : 0;
+            const campeonato = (l.campeonatos as unknown as { nome: string } | null)?.nome;
             return (
-              <li key={l.id}>
+              <li key={l.id} className="pb-3">
                 <Link href={`/admin/ligas/${l.id}`} className="flex items-center justify-between py-3">
                   <div>
                     <div className="font-semibold">🏆 {l.nome}</div>
                     <div className="text-xs opacity-70">
-                      {(l.campeonatos as unknown as { nome: string } | null)?.nome} · {membros.length} participante(s) ·{" "}
+                      {campeonato} · {membros.length} participante(s) ·{" "}
                       {cobra
                         ? Number(l.taxa_inscricao).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
                         : "grátis"}
@@ -51,6 +53,7 @@ async function Conteudo() {
                     </span>
                   )}
                 </Link>
+                <LinkConvite caminho={`/convite/${l.codigo_convite}`} liga={l.nome} campeonato={campeonato} compacto />
               </li>
             );
           })}

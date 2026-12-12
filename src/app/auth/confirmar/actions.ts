@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { concluirEntrada } from "@/lib/posLogin";
 import { COOKIE_CONVITE, OPCOES_COOKIE_CONVITE, limparCodigo } from "@/lib/convite";
+import { COOKIE_CAMPEONATO, OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO } from "@/lib/campeonato";
 
 /** Recebe a sessão que veio no link do e-mail (#access_token=...) e grava nos cookies. */
 export async function confirmarLink(dados: {
@@ -27,7 +28,8 @@ export async function confirmarLink(dados: {
     return convite ? `/login?erro=1&convite=${encodeURIComponent(convite)}` : "/login?erro=1";
   }
 
-  const destino = await concluirEntrada(supabase, data.user, { convite, redefinir: dados.redefinir });
+  const { destino, campeonato } = await concluirEntrada(supabase, data.user, { convite, redefinir: dados.redefinir });
   jar.delete(COOKIE_CONVITE);
+  if (campeonato) jar.set(COOKIE_CAMPEONATO, String(campeonato), OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO);
   return destino;
 }
