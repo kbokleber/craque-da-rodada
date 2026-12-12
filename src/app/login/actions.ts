@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createEmailClient } from "@/lib/supabase/email";
 import { garantirAdminInicial } from "@/lib/adminInicial";
 import { COOKIE_CONVITE, limparCodigo } from "@/lib/convite";
 
@@ -36,8 +37,7 @@ export async function enviarLink(_: EstadoLogin, form: FormData): Promise<Estado
   const retorno = new URL(`${origem}/auth/callback`);
   if (convite) retorno.searchParams.set("convite", convite);
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({
+  const { error } = await createEmailClient().auth.signInWithOtp({
     email,
     options: { emailRedirectTo: retorno.toString(), data: convite ? { convite } : undefined },
   });
@@ -95,8 +95,7 @@ export async function esqueciSenha(_: EstadoLogin, form: FormData): Promise<Esta
   if (!email) return { ok: false, mensagem: "Digite um e-mail válido." };
 
   const origem = await origemDoSite();
-  const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+  const { error } = await createEmailClient().auth.resetPasswordForEmail(email, {
     redirectTo: `${origem}/auth/callback?redefinir=1`,
   });
   if (error) {

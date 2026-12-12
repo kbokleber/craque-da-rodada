@@ -2,9 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { urlSite } from "@/lib/site";
-import { garantirAdminInicial } from "@/lib/adminInicial";
+import { concluirEntrada } from "@/lib/posLogin";
 import { COOKIE_CONVITE, OPCOES_COOKIE_CONVITE, limparCodigo } from "@/lib/convite";
-import { temSenha } from "@/lib/senha";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -17,6 +16,15 @@ export async function GET(request: NextRequest) {
   const conviteCookie = limparCodigo(request.cookies.get(COOKIE_CONVITE)?.value);
   // link de "esqueci minha senha": depois de entrar, vai direto criar a senha nova
   const redefinir = searchParams.get("redefinir") === "1" || tipo === "recovery";
+
+  // Link no fluxo implícito: a sessão vem depois do "#" do endereço, que o servidor não enxerga.
+  // Manda para a página que lê o "#" no navegador (o navegador mantém o "#" no redirecionamento).
+  if (!code && !(tokenHash && tipo)) {
+    const destino = new URL(`${origin}/auth/confirmar`);
+    if (conviteUrl) destino.searchParams.set("convite", conviteUrl);
+    if (redefinir) destino.searchParams.set("redefinir", "1");
+    return NextResponse.redirect(destino);
+  }
 
   const supabase = await createClient();
   let user = null;
@@ -32,21 +40,13 @@ export async function GET(request: NextRequest) {
   }
 
   if (user) {
-    await garantirAdminInicial(user);
-    const convite = conviteUrl ?? conviteCookie ?? limparCodigo(user.user_metadata?.convite);
-    if (convite) {
-      const { error } = await supabase.rpc("entrar_com_convite", { p_codigo: convite });
-      if (error) console.error("[convite] falha ao entrar:", error.code, error.message);
-    }
-    // primeiro acesso (ou quem ainda não tem senha): cria a senha antes de seguir
-    const destino = redefinir ? "/senha?redefinir=1" : temSenha(user.user_metadata) ? "/" : "/senha";
+    const destino = await concluirEntrada(supabase, user, { convite: conviteUrl ?? conviteCookie, redefinir });
     const resposta = NextResponse.redirect(`${origin}${destino}`);
     resposta.cookies.delete(COOKIE_CONVITE);
     return resposta;
   }
 
-  // O link do e-mail foi aberto em outro navegador (o PKCE só vale no navegador que pediu)
-  // ou já venceu. Guarda o convite neste navegador para o próximo link funcionar daqui.
+  // O link já venceu ou foi usado. Guarda o convite neste navegador para o próximo link funcionar daqui.
   const convite = conviteUrl ?? conviteCookie;
   const destino = new URL(`${origin}/login`);
   destino.searchParams.set("erro", "1");
