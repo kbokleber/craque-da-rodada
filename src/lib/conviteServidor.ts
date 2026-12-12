@@ -28,14 +28,23 @@ export async function buscarLigaDoConvite(codigo: unknown): Promise<LigaDoConvit
   return data ?? null;
 }
 
+/** Erro do banco quando a pessoa sem PRO já chegou no limite de ligas do campeonato. */
+export function ehLimiteDeLigas(error: { hint?: string | null } | null | undefined) {
+  return error?.hint === "limite_ligas";
+}
+
 /**
- * Entra a pessoa logada na liga do convite. Devolve a liga (para abrir o app já no campeonato dela)
- * ou null se o convite não vale mais.
+ * Entra a pessoa logada na liga do convite. Devolve a liga (para abrir o app já no campeonato dela),
+ * "limite" se ela já chegou no limite de ligas sem PRO, ou null se o convite não vale mais.
  */
-export async function entrarNaLigaDoConvite(supabase: SupabaseClient, codigo: unknown) {
+export async function entrarNaLigaDoConvite(
+  supabase: SupabaseClient,
+  codigo: unknown,
+): Promise<LigaDoConvite | "limite" | null> {
   const c = limparCodigo(codigo);
   if (!c) return null;
   const { data: entrou, error } = await supabase.rpc("entrar_com_convite", { p_codigo: c });
+  if (ehLimiteDeLigas(error)) return "limite";
   if (error) console.error("[convite] falha ao entrar:", error.code, error.message);
   if (error || !entrou) return null;
   return buscarLigaDoConvite(c);

@@ -5,6 +5,7 @@ import { Carregando } from "@/components/Carregando";
 import { FormLogin } from "@/app/login/FormLogin";
 import { limparCodigo } from "@/lib/convite";
 import { buscarLigaDoConvite, cobraInscricao, situacaoNaLiga, type LigaDoConvite } from "@/lib/conviteServidor";
+import { AvisoLimiteLigas } from "@/components/AvisoLimiteLigas";
 import { abrirCampeonato, entrarNaLiga } from "./actions";
 
 /** Link de convite compartilhado no grupo: /convite/<codigo> */
@@ -38,6 +39,11 @@ async function Conteudo({
   const { data } = await supabase.auth.getClaims();
   const usuario = data?.claims.sub;
   const situacao = usuario ? await situacaoNaLiga(liga.id, usuario) : null;
+  // sem PRO, cada pessoa joga em 1 liga por campeonato
+  const noLimite =
+    situacao && !situacao.membro
+      ? (await supabase.rpc("limite_ligas_atingido", { p_campeonato: liga.campeonato_id })).data === true
+      : false;
   const cobra = cobraInscricao(liga);
 
   return (
@@ -60,7 +66,9 @@ async function Conteudo({
           </>
         )}
 
-        {situacao && !situacao.membro && (
+        {situacao && !situacao.membro && noLimite && <AvisoLimiteLigas campeonato={liga.campeonatos?.nome} />}
+
+        {situacao && !situacao.membro && !noLimite && (
           <form action={entrarNaLiga.bind(null, codigo)} className="space-y-3">
             <p className="text-sm">
               Você já tem conta: é só tocar no botão. Seu time e sua senha continuam os mesmos

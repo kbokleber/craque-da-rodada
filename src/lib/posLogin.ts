@@ -17,7 +17,10 @@ export async function concluirEntrada(
   await garantirAdminInicial(user);
   const codigo = limparCodigo(convite) ?? limparCodigo(user.user_metadata?.convite);
   // campeonato da liga do convite: o app abre já nele
-  const campeonato = codigo ? ((await entrarNaLigaDoConvite(supabase, codigo))?.campeonato_id ?? null) : null;
-  const destino = redefinir ? "/senha?redefinir=1" : temSenha(user.user_metadata) ? "/" : "/senha";
+  const entrada = codigo ? await entrarNaLigaDoConvite(supabase, codigo) : null;
+  const campeonato = entrada && entrada !== "limite" ? entrada.campeonato_id : null;
+  // sem PRO e já no limite de ligas: a página do convite explica
+  const inicio = entrada === "limite" && codigo ? `/convite/${encodeURIComponent(codigo)}` : "/";
+  const destino = redefinir ? "/senha?redefinir=1" : temSenha(user.user_metadata) ? inicio : "/senha";
   return { destino, campeonato };
 }
