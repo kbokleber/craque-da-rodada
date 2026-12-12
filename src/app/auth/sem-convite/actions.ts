@@ -2,13 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { limparCodigo } from "@/lib/convite";
+import { codigoDoTexto } from "@/lib/convite";
 
 /** Quem já entrou mas está sem liga cola o link (ou o código) do convite e entra na liga. */
 export async function usarConvite(_: string | null, form: FormData): Promise<string | null> {
-  const texto = String(form.get("convite") ?? "").trim();
-  // aceita o link inteiro (.../convite/<código>) ou só o código
-  const codigo = limparCodigo(texto.replace(/[?#].*$/, "").split("/").filter(Boolean).at(-1));
+  const codigo = codigoDoTexto(form.get("convite"));
   if (!codigo) return "Cole o link de convite que o admin mandou no grupo.";
 
   const supabase = await createClient();

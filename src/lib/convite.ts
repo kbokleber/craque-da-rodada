@@ -15,3 +15,9 @@ export function limparCodigo(codigo: unknown): string | null {
   const c = codigo.trim();
   return /^[A-Za-z0-9_-]{4,64}$/.test(c) ? c : null;
 }
+
+/** Aceita o link inteiro (.../convite/<código>) ou só o código, como a pessoa colar. */
+export function codigoDoTexto(texto: unknown): string | null {
+  if (typeof texto !== "string") return null;
+  return limparCodigo(texto.trim().replace(/[?#].*$/, "").split("/").filter(Boolean).at(-1));
+}

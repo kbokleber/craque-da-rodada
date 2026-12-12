@@ -2,10 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
-import { FormAcao } from "@/components/FormAcao";
-import { CamposLiga } from "@/components/CamposLiga";
 import { LinkConvite } from "@/components/LinkConvite";
-import { criarLiga } from "../actions";
 
 export default function AdminLigas() {
   return (
@@ -17,18 +14,16 @@ export default function AdminLigas() {
 
 async function Conteudo() {
   const { supabase } = await exigirAdmin();
-  const [{ data: ligas }, { data: campeonatos }] = await Promise.all([
-    supabase
-      .from("ligas")
-      .select("id, nome, codigo_convite, taxa_inscricao, campeonatos(nome), liga_membros(inscricao_paga)")
-      .order("id"),
-    supabase.from("campeonatos").select("id, nome").eq("ativo", true).order("id"),
-  ]);
+  const { data: ligas } = await supabase
+    .from("ligas")
+    .select("id, nome, codigo_convite, taxa_inscricao, campeonatos(nome), dono:perfis!ligas_dono_id_fkey(nome), liga_membros(inscricao_paga)")
+    .order("id");
 
   return (
     <div className="space-y-6">
       <section className="cartao">
-        <h2 className="mb-2 font-bold">Ligas</h2>
+        <h2 className="mb-1 font-bold">Todas as ligas</h2>
+        <p className="mb-2 text-xs opacity-70">Cada dono gerencia a própria liga. Como admin, você abre e gerencia qualquer uma.</p>
         <ul className="divide-y divide-borda">
           {(ligas ?? []).map((l) => {
             const membros = (l.liga_membros ?? []) as { inscricao_paga: boolean }[];
@@ -37,11 +32,11 @@ async function Conteudo() {
             const campeonato = (l.campeonatos as unknown as { nome: string } | null)?.nome;
             return (
               <li key={l.id} className="pb-3">
-                <Link href={`/admin/ligas/${l.id}`} className="flex items-center justify-between py-3">
+                <Link href={`/ligas/${l.id}`} className="flex items-center justify-between py-3">
                   <div>
                     <div className="font-semibold">🏆 {l.nome}</div>
                     <div className="text-xs opacity-70">
-                      {campeonato} · {membros.length} participante(s) ·{" "}
+                      {campeonato} · dono: {(l.dono as unknown as { nome: string } | null)?.nome ?? "—"} · {membros.length} participante(s) ·{" "}
                       {cobra
                         ? Number(l.taxa_inscricao).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
                         : "grátis"}
@@ -61,12 +56,9 @@ async function Conteudo() {
         </ul>
       </section>
 
-      <section className="cartao">
-        <h2 className="mb-3 font-bold">Nova liga</h2>
-        <FormAcao acao={criarLiga} botao="Criar liga">
-          <CamposLiga campeonatos={campeonatos ?? []} />
-        </FormAcao>
-      </section>
+      <Link href="/ligas/nova" className="botao w-full">
+        Criar liga
+      </Link>
     </div>
   );
 }

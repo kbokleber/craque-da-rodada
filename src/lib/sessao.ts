@@ -79,3 +79,12 @@ export async function exigirAdmin() {
   if (!ctx.perfil.is_admin) redirect("/");
   return ctx;
 }
+
+/** A dona da liga (ou o admin geral). Quem não pode gerenciar volta para Minhas ligas. */
+export async function exigirGerenciarLiga(ligaId: number) {
+  const ctx = await exigirCadastrado();
+  if (!Number.isInteger(ligaId) || ligaId <= 0) redirect("/ligas");
+  const { data: pode } = await ctx.supabase.rpc("pode_gerenciar_liga", { p_liga: ligaId });
+  if (!pode) redirect("/ligas");
+  return ctx;
+}
