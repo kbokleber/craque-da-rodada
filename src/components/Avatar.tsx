@@ -66,3 +66,28 @@ export function Avatar({
     </span>
   );
 }
+
+/**
+ * Avatar de um atleta numa lista (pontuação, atletas da rodada...): foto gravada, senão a da ESPN, senão o escudo
+ * do clube, senão a camisa na cor do clube.
+ */
+export function AvatarAtleta({
+  atleta,
+  clube,
+  tamanho = 36,
+}: {
+  atleta: { foto_url?: string | null; espn_id?: number | null; posicao?: string };
+  clube?: { cor?: string | null; escudo_url?: string | null } | null;
+  tamanho?: number;
+}) {
+  // técnico não tem foto: fica com o escudo
+  const foto = atleta.posicao === "TEC" ? null : (atleta.foto_url ?? fotoEspn(atleta.espn_id));
+  return (
+    <Avatar
+      foto={foto}
+      escudo={clube?.escudo_url}
+      camisa={{ modelo: "lisa", cor1: clube?.cor ?? "#6b7280", cor2: "#ffffff" }}
+      tamanho={tamanho}
+    />
+  );
+}

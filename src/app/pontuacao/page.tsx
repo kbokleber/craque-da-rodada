@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
+import { AvatarAtleta } from "@/components/Avatar";
 import {
   moeda,
   MULT_CAPITAO,
@@ -30,7 +31,9 @@ type JogadorRodada = {
   nome: string;
   posicao: Posicao;
   preco: number;
-  clubes: { sigla: string } | null;
+  foto_url: string | null;
+  espn_id: number | null;
+  clubes: { sigla: string; cor: string | null; escudo_url: string | null } | null;
 };
 type Scout = { jogador_id: number; valores: Record<string, number>; pontos: number; variacao: number };
 
@@ -99,7 +102,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
 
   const idsJogadores = [...new Set([...idsTime, ...scouts.map((s) => s.jogador_id)])];
   const { data: jogadoresData } = idsJogadores.length
-    ? await supabase.from("jogadores").select("id, nome, posicao, preco, clubes(sigla)").in("id", idsJogadores)
+    ? await supabase.from("jogadores").select("id, nome, posicao, preco, foto_url, espn_id, clubes(sigla, cor, escudo_url)").in("id", idsJogadores)
     : { data: [] };
   const jogadores = new Map(((jogadoresData ?? []) as unknown as JogadorRodada[]).map((j) => [j.id, j]));
 
@@ -371,9 +374,10 @@ function LinhaJogador({
     <li className={fora ? "opacity-50" : ""}>
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-          <span className="w-9 text-center text-xs font-bold opacity-70" title={NOME_POSICAO[jogador.posicao]}>
+          <span className="w-8 shrink-0 text-center text-xs font-bold opacity-70" title={NOME_POSICAO[jogador.posicao]}>
             {jogador.posicao}
           </span>
+          <AvatarAtleta key={jogador.id} atleta={jogador} clube={jogador.clubes} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">
               {jogador.nome}

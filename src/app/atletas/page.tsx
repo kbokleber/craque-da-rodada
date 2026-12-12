@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
+import { AvatarAtleta } from "@/components/Avatar";
 import { NOME_POSICAO, POSICOES, pontos, type Posicao } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
@@ -19,7 +20,9 @@ type Atleta = {
   nome: string;
   posicao: Posicao;
   clube_id: number;
-  clubes: { sigla: string; nome: string; escudo_url: string | null } | null;
+  foto_url: string | null;
+  espn_id: number | null;
+  clubes: { sigla: string; nome: string; cor: string | null; escudo_url: string | null } | null;
 };
 type Scout = { jogador_id: number; valores: Record<string, number>; pontos: number; variacao: number };
 type Regra = { sigla: string; descricao: string; pontos: number };
@@ -73,7 +76,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/atletas">[
 
   const ids = scouts.map((s) => s.jogador_id);
   const { data: atletasData } = ids.length
-    ? await supabase.from("jogadores").select("id, nome, posicao, clube_id, clubes(sigla, nome, escudo_url)").in("id", ids)
+    ? await supabase.from("jogadores").select("id, nome, posicao, clube_id, foto_url, espn_id, clubes(sigla, nome, cor, escudo_url)").in("id", ids)
     : { data: [] };
   const atletaPor = new Map(((atletasData ?? []) as unknown as Atleta[]).map((a) => [a.id, a]));
 
@@ -207,15 +210,10 @@ function LinhaAtleta({ atleta, scout, regras }: { atleta: Atleta; scout: Scout; 
     <li>
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-          <span className="w-9 text-center text-xs font-bold opacity-70" title={NOME_POSICAO[atleta.posicao]}>
+          <span className="w-8 shrink-0 text-center text-xs font-bold opacity-70" title={NOME_POSICAO[atleta.posicao]}>
             {atleta.posicao}
           </span>
-          {atleta.clubes?.escudo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={atleta.clubes.escudo_url} alt="" className="h-6 w-6 object-contain" loading="lazy" />
-          ) : (
-            <span className="h-6 w-6" />
-          )}
+          <AvatarAtleta key={atleta.id} atleta={atleta} clube={atleta.clubes} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{atleta.nome}</div>
             <div className="truncate text-xs opacity-60">{atleta.clubes?.nome ?? ""}</div>
