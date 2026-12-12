@@ -48,7 +48,7 @@ export type Jogador = {
   clube_id: number;
   ativo: boolean;
   espn_id?: number | null;
-  /** foto do atleta (Cartola, Fantasy da Premier League ou ESPN); sem foto, mostra o escudo */
+  /** foto do atleta (Fantasy da Premier League, API-Football ou ESPN); sem foto, mostra o escudo */
   foto_url?: string | null;
   /** jogos disputados na temporada */
   jogos?: number;

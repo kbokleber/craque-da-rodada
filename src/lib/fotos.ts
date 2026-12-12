@@ -1,14 +1,18 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { lerCampeonato } from "@/lib/campeonato";
-import { casarFotos, type AtletaFonte, type AtletaNosso } from "@/lib/fotosCasamento";
+import { lerCampeonato, type Campeonato } from "@/lib/campeonato";
+import { casarFotos, notaClube, palavras, type AtletaFonte, type AtletaNosso } from "@/lib/fotosCasamento";
+import { chamar } from "@/lib/apiFootball";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-// Fotos dos atletas. A ESPN (de onde vêm os elencos) só tem foto de uma parte dos jogadores, então cada
-// campeonato tem uma fonte própria, que cobre quase todo o elenco:
-//   Brasileirão (bra.1)    → API do Cartola FC
-//   Premier League (eng.1) → API do Fantasy Premier League
-// Quem a fonte não tiver (ou campeonato sem fonte própria) fica com a foto da ESPN, mas só se ela existir.
+// Fotos dos atletas. A ESPN (de onde vêm os elencos) só tem foto de uma parte dos jogadores, então as fotos vêm,
+// nesta ordem, de:
+//   1. fonte própria do campeonato, quando há (Premier League → Fantasy Premier League, grátis e sem limite)
+//   2. API-Football (elenco de cada clube, com foto de quase todos; vale para qualquer campeonato que ela cubra).
+//      Gasta 1 consulta por clube do limite diário, e só para clubes com atleta sem foto (no máximo 1 vez por semana)
+//   3. ESPN, só se a foto existir
 // Sem foto em lugar nenhum, a tela mostra o escudo do clube.
+// (O Cartola FC era a fonte do Brasileirão, mas a Globo encerrou o jogo em dezembro de 2026.)
 
 const TEMPO = 15_000;
 
@@ -38,28 +42,6 @@ async function existe(url: string) {
 
 // ------------------------------------------------------------------ fontes por campeonato
 
-async function fonteCartola(): Promise<AtletaFonte[]> {
-  type Resp = {
-    clubes: Record<string, { nome: string; abreviacao?: string; nome_fantasia?: string }>;
-    atletas: { apelido?: string; apelido_abreviado?: string; nome?: string; foto?: string | null; clube_id: number; posicao_id?: number }[];
-  };
-  const r = await json<Resp>("https://api.cartola.globo.com/atletas/mercado");
-  const lista: AtletaFonte[] = [];
-  for (const a of r.atletas ?? []) {
-    // posicao_id 6 = técnico
-    if (!a.foto || a.posicao_id === 6) continue;
-    const clube = r.clubes?.[String(a.clube_id)];
-    if (!clube) continue;
-    lista.push({
-      nomes: [a.apelido, a.nome, a.apelido_abreviado].filter(Boolean) as string[],
-      clubeNome: clube.nome_fantasia || clube.nome,
-      clubeSigla: clube.abreviacao,
-      foto: a.foto.replace("FORMATO", "220x220").replace(/^http:/, "https:"),
-    });
-  }
-  return lista;
-}
-
 async function fonteFantasyPremier(): Promise<AtletaFonte[]> {
   type Resp = {
     teams: { id: number; name: string; short_name: string }[];
@@ -73,7 +55,7 @@ async function fonteFantasyPremier(): Promise<AtletaFonte[]> {
     (code: number) => `https://resources.premierleague.com/premierleague/photos/players/250x250/p${code}.png`,
   ];
   const amostra = r.elements.slice(0, 5).map((e) => e.code);
-  let formato = formatos[0];
+  let formato: ((code: number) => string) | null = null;
   for (const f of formatos) {
     const respostas = await Promise.all(amostra.map((c) => existe(f(c))));
     if (respostas.some(Boolean)) {
@@ -81,6 +63,8 @@ async function fonteFantasyPremier(): Promise<AtletaFonte[]> {
       break;
     }
   }
+  if (!formato) throw new Error("as fotos não responderam em nenhum dos endereços conhecidos");
+  const foto = formato;
   return r.elements
     .filter((e) => e.element_type !== 5) // 5 = técnico
     .map((e) => {
@@ -89,15 +73,83 @@ async function fonteFantasyPremier(): Promise<AtletaFonte[]> {
         nomes: [e.web_name, `${e.first_name} ${e.second_name}`],
         clubeNome: t?.name ?? "",
         clubeSigla: t?.short_name,
-        foto: formato(e.code),
+        foto: foto(e.code),
       };
     });
 }
 
 const FONTES: Record<string, { nome: string; buscar: () => Promise<AtletaFonte[]> }> = {
-  "bra.1": { nome: "Cartola", buscar: fonteCartola },
   "eng.1": { nome: "Fantasy Premier League", buscar: fonteFantasyPremier },
 };
+
+// ------------------------------------------------------------------ API-Football
+
+// liga da ESPN → liga e país na API-Football
+const LIGA_AF: Record<string, { liga: number; pais: string }> = {
+  "bra.1": { liga: 71, pais: "Brazil" },
+  "eng.1": { liga: 39, pais: "England" },
+  "esp.1": { liga: 140, pais: "Spain" },
+  "ita.1": { liga: 135, pais: "Italy" },
+  "ger.1": { liga: 78, pais: "Germany" },
+  "fra.1": { liga: 61, pais: "France" },
+  "por.1": { liga: 94, pais: "Portugal" },
+  "arg.1": { liga: 128, pais: "Argentina" },
+};
+// o plano grátis só libera temporadas antigas na lista de times da liga; a busca por nome não depende da temporada
+const TEMPORADA_LIVRE_AF = 2024;
+
+type ClubeDb = { id: number; nome: string; sigla: string; af_id: number | null };
+type TimeAf = { team: { id: number; name: string; code?: string | null; national?: boolean } };
+
+/** Descobre (e salva) o id de cada clube na API-Football. */
+async function idsAf(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]) {
+  const af = LIGA_AF[camp.espn_liga];
+  const faltam = clubes.filter((c) => !c.af_id);
+  if (!af || !faltam.length) return;
+  const escolher = (c: ClubeDb, times: TimeAf[]) => {
+    let melhor: TimeAf | undefined;
+    let nota = 1;
+    for (const t of times) {
+      if (t.team.national) continue;
+      const n = notaClube(c, { nome: t.team.name, sigla: t.team.code ?? undefined });
+      if (n > nota) [melhor, nota] = [t, n];
+    }
+    return melhor;
+  };
+  const daLiga = await chamar<TimeAf[]>(db, "/teams", { league: af.liga, season: TEMPORADA_LIVRE_AF }).catch(() => [] as TimeAf[]);
+  for (const c of faltam) {
+    let t = escolher(c, daLiga);
+    if (!t) {
+      // clube que não estava na liga em 2024 (ex.: promovido): busca pela palavra mais longa do nome
+      const palavra = [...palavras(c.nome)].sort((a, b) => b.length - a.length)[0];
+      if (palavra && palavra.length >= 3) {
+        const achados = await chamar<TimeAf[]>(db, "/teams", { search: palavra, country: af.pais }).catch(() => [] as TimeAf[]);
+        t = escolher(c, achados);
+      }
+    }
+    if (!t || clubes.some((o) => o.af_id === t.team.id)) continue;
+    const { error } = await db.from("clubes").update({ af_id: t.team.id }).eq("id", c.id);
+    if (!error) c.af_id = t.team.id;
+  }
+}
+
+/** Elenco (com fotos) dos clubes pedidos, 1 consulta por clube. */
+async function fonteApiFootball(db: SupabaseClient, camp: Campeonato, clubes: ClubeDb[]): Promise<AtletaFonte[]> {
+  if (!process.env.API_FOOTBALL_KEY || !LIGA_AF[camp.espn_liga] || !clubes.length) return [];
+  await idsAf(db, camp, clubes);
+  const lista: AtletaFonte[] = [];
+  for (const c of clubes) {
+    if (!c.af_id) continue;
+    const elenco = await chamar<{ players: { name: string; photo?: string | null; position?: string }[] }[]>(db, "/players/squads", {
+      team: c.af_id,
+    });
+    for (const p of elenco[0]?.players ?? []) {
+      if (!p.photo) continue;
+      lista.push({ nomes: [p.name], clubeNome: c.nome, clubeSigla: c.sigla, foto: p.photo });
+    }
+  }
+  return lista;
+}
 
 /** Foto da ESPN de um atleta (nem todo atleta tem). */
 export const fotoEspn = (espnId: number) => `https://a.espncdn.com/i/headshots/soccer/players/full/${espnId}.png`;
@@ -110,57 +162,72 @@ async function emLotes<T>(itens: T[], tamanho: number, fn: (item: T) => Promise<
  * Atualiza a foto dos atletas ativos de um campeonato: fonte própria do campeonato primeiro, ESPN depois.
  * A ESPN de quem não tem foto é conferida de novo no máximo uma vez por semana.
  */
-export async function atualizarFotos(campeonatoId: number) {
+export async function atualizarFotos(campeonatoId: number, forcar = false) {
   const db = createAdminClient();
   const camp = await lerCampeonato(db, campeonatoId);
   const { data, error } = await db
     .from("jogadores")
-    .select("id, nome, espn_id, foto_url, foto_verificada_em, clubes!inner(nome, sigla)")
+    .select("id, nome, clube_id, espn_id, foto_url, foto_verificada_em, clubes!inner(nome, sigla)")
     .eq("campeonato_id", camp.id)
     .eq("ativo", true)
     .neq("posicao", "TEC")
     .returns<
-      { id: number; nome: string; espn_id: number | null; foto_url: string | null; foto_verificada_em: string | null; clubes: { nome: string; sigla: string } }[]
+      { id: number; nome: string; clube_id: number; espn_id: number | null; foto_url: string | null; foto_verificada_em: string | null; clubes: { nome: string; sigla: string } }[]
     >();
   if (error) throw new Error(/foto_url/.test(error.message) ? "Falta rodar a migração 0027_fotos.sql no Supabase." : error.message);
   const jogadores = data ?? [];
 
-  // 1) fonte do campeonato
+  const nossos = (lista: typeof jogadores): AtletaNosso[] =>
+    lista.map((j) => ({ id: j.id, nome: j.nome, clubeNome: j.clubes.nome, clubeSigla: j.clubes.sigla }));
+  const SEMANA = 7 * 24 * 3600_000;
+  const agora = Date.now();
+  // sem foto e não conferido na última semana (ou pedido na hora pelo admin)
+  const procurar = (j: (typeof jogadores)[number]) =>
+    !j.foto_url && (forcar || !j.foto_verificada_em || agora - new Date(j.foto_verificada_em).getTime() > SEMANA);
   const novas = new Map<number, string>();
+  const erros: string[] = [];
+
+  // 1) fonte própria do campeonato
   const fonte = FONTES[camp.espn_liga];
   let daFonte = 0;
-  let erroFonte: string | null = null;
   if (fonte) {
     try {
-      const atletas = await fonte.buscar();
-      const nossos: AtletaNosso[] = jogadores.map((j) => ({ id: j.id, nome: j.nome, clubeNome: j.clubes.nome, clubeSigla: j.clubes.sigla }));
-      for (const [id, foto] of casarFotos(nossos, atletas)) novas.set(id, foto);
+      for (const [id, foto] of casarFotos(nossos(jogadores), await fonte.buscar())) novas.set(id, foto);
       daFonte = novas.size;
     } catch (e) {
-      erroFonte = `${fonte.nome}: ${(e as Error).message}`;
-      console.warn("[fotos]", erroFonte);
+      erros.push(`${fonte.nome}: ${(e as Error).message}`);
     }
   }
 
+  // 2) API-Football, só para os clubes com atleta ainda sem foto
+  let daApiFootball = 0;
+  const semFoto = jogadores.filter((j) => !novas.has(j.id) && procurar(j));
+  if (semFoto.length) {
+    try {
+      const { data: clubes } = await db.from("clubes").select("id, nome, sigla, af_id").eq("campeonato_id", camp.id).eq("ativo", true);
+      const ids = new Set(semFoto.map((j) => j.clube_id));
+      const atletas = await fonteApiFootball(db, camp, ((clubes ?? []) as ClubeDb[]).filter((c) => ids.has(c.id)));
+      for (const [id, foto] of casarFotos(nossos(semFoto), atletas)) {
+        novas.set(id, foto);
+        daApiFootball++;
+      }
+    } catch (e) {
+      erros.push(`API-Football: ${(e as Error).message}`);
+    }
+  }
+  const erroFonte = erros.length ? erros.join(" · ") : null;
+  if (erroFonte) console.warn("[fotos]", erroFonte);
+
   // 2) ESPN para quem a fonte não tem. Quem já tem foto (de uma leitura anterior) fica com ela; quem não tem
   //    e já foi conferido na ESPN há menos de uma semana não é conferido de novo.
-  const SEMANA = 7 * 24 * 3600_000;
-  const agora = Date.now();
-  const conferirEspn = jogadores.filter(
-    (j) =>
-      !novas.has(j.id) &&
-      !j.foto_url &&
-      j.espn_id &&
-      (!j.foto_verificada_em || agora - new Date(j.foto_verificada_em).getTime() > SEMANA),
-  );
-  const semFotoNaEspn: number[] = [];
+  const conferirEspn = jogadores.filter((j) => !novas.has(j.id) && j.espn_id && procurar(j));
   let daEspn = 0;
   await emLotes(conferirEspn, 12, async (j) => {
     const url = fotoEspn(j.espn_id!);
     if (await existe(url)) {
       novas.set(j.id, url);
       daEspn++;
-    } else semFotoNaEspn.push(j.id);
+    }
   });
 
   // 3) grava só o que mudou
@@ -170,8 +237,10 @@ export async function atualizarFotos(campeonatoId: number) {
     const { error } = await db.from("jogadores").update({ foto_url: novas.get(j.id), foto_verificada_em: quando }).eq("id", j.id);
     if (error) console.warn("[fotos]", j.id, error.message);
   });
-  for (let i = 0; i < semFotoNaEspn.length; i += 200)
-    await db.from("jogadores").update({ foto_verificada_em: quando }).in("id", semFotoNaEspn.slice(i, i + 200));
+  // quem foi procurado e não tem foto em lugar nenhum: só procura de novo daqui a uma semana
+  const semNada = jogadores.filter((j) => procurar(j) && !novas.has(j.id)).map((j) => j.id);
+  for (let i = 0; i < semNada.length; i += 200)
+    await db.from("jogadores").update({ foto_verificada_em: quando }).in("id", semNada.slice(i, i + 200));
   await db.from("campeonatos").update({ ultima_atualizacao_fotos: quando }).eq("id", camp.id);
 
   const comFoto = jogadores.filter((j) => novas.get(j.id) ?? j.foto_url).length;
@@ -179,8 +248,19 @@ export async function atualizarFotos(campeonatoId: number) {
     atletas: jogadores.length,
     comFoto,
     daFonte,
+    daApiFootball,
     daEspn,
     fonte: fonte?.nome ?? null,
     erroFonte,
   };
+}
+
+/** Resumo em uma linha do resultado de atualizarFotos (admin e logs). */
+export function resumoFotos(r: Awaited<ReturnType<typeof atualizarFotos>>) {
+  const partes = [
+    r.fonte ? `${r.daFonte} pela ${r.fonte}` : null,
+    r.daApiFootball ? `${r.daApiFootball} novas pela API-Football` : null,
+    `${r.daEspn} novas pela ESPN`,
+  ].filter(Boolean);
+  return `${r.comFoto} de ${r.atletas} atletas com foto (${partes.join(", ")})` + (r.erroFonte ? `; falhou ${r.erroFonte}` : "");
 }

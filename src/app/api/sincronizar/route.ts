@@ -4,7 +4,7 @@ import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 import { campeonatosAtivos, type Campeonato } from "@/lib/campeonato";
-import { atualizarFotos } from "@/lib/fotos";
+import { atualizarFotos, resumoFotos } from "@/lib/fotos";
 import { comLog, registrarLog, type Registro } from "@/lib/logsAutomacao";
 
 /**
@@ -16,7 +16,7 @@ import { comLog, registrarLog, type Registro } from "@/lib/logsAutomacao";
  *   - elencos da ESPN 1 vez por dia (e na hora, num campeonato novo): atletas novos com preço pela fórmula,
  *     transferidos mudam de clube e quem saiu deixa o mercado
  *   - prováveis da próxima rodada a cada 6 horas (suspensos, notícias via Gemini, titulares do último jogo)
- *   - fotos dos atletas 1 vez por dia (Cartola, Fantasy da Premier League ou ESPN); com ?fotos=1, na hora
+ *   - fotos dos atletas 1 vez por dia (Fantasy da Premier League, API-Football ou ESPN); com ?fotos=1, na hora
  * No modo de teste o relógio é do admin: só o que for pedido (?scouts=1, ?provaveis=1).
  */
 export async function GET(request: NextRequest) {
@@ -179,10 +179,8 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   if (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA) {
     // foto é enfeite: se falhar, o resto da sincronização vale igual
     try {
-      fotos = await comLog(db, camp.id, "fotos", () => atualizarFotos(camp.id), (r) => ({
-        resumo:
-          `${r.comFoto} de ${r.atletas} atletas com foto (${r.daFonte} pela ${r.fonte ?? "fonte"}, ${r.daEspn} novas da ESPN)` +
-          (r.erroFonte ? `; falhou ${r.erroFonte}` : ""),
+      fotos = await comLog(db, camp.id, "fotos", () => atualizarFotos(camp.id, Boolean(params.get("fotos"))), (r) => ({
+        resumo: resumoFotos(r),
       }));
     } catch (e) {
       fotos = { erro: (e as Error).message };

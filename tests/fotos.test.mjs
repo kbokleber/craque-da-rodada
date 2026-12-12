@@ -62,3 +62,15 @@ test("mesma foto para dois atletas: nenhum fica com ela", () => {
   );
   assert.equal(r.size, 0);
 });
+
+test("nome abreviado da API-Football", () => {
+  assert.equal(notaNome("Giorgian de Arrascaeta", ["G. de Arrascaeta"]), 2);
+  assert.equal(notaNome("Carlos Vinícius", ["C. Vinícius"]), 2);
+  assert.equal(notaNome("Gabriel Barbosa", ["G. Arrascaeta"]), 0);
+  assert.equal(notaNome("Pedro", ["P. Rocha"]), 0);
+  const r = casarFotos(
+    [{ id: 1, nome: "Giorgian de Arrascaeta", clubeNome: "Flamengo", clubeSigla: "FLA" }],
+    [{ nomes: ["G. de Arrascaeta"], clubeNome: "Flamengo", clubeSigla: "FLA", foto: "af/1" }],
+  );
+  assert.equal(r.get(1), "af/1");
+});

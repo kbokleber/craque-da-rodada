@@ -415,14 +415,11 @@ export async function importarElencosApi(): Promise<Resultado> {
 export async function atualizarFotosAdmin(): Promise<Resultado> {
   const { camp } = await exigirAdmin();
   try {
-    const { atualizarFotos } = await import("@/lib/fotos");
-    const r = await atualizarFotos(camp);
+    const { atualizarFotos, resumoFotos } = await import("@/lib/fotos");
+    // pedido pelo admin: procura de novo também quem foi conferido nesta semana
+    const r = await atualizarFotos(camp, true);
     revalidatePath("/escalar");
-    return (r.erroFonte ? erro : ok)(
-      `${r.comFoto} de ${r.atletas} atletas com foto` +
-        (r.fonte ? ` (${r.daFonte} pelo ${r.fonte}, ${r.daEspn} novas pela ESPN).` : ` (${r.daEspn} novas pela ESPN).`) +
-        (r.erroFonte ? ` Não consegui ler a fonte do campeonato: ${r.erroFonte}` : ""),
-    );
+    return (r.erroFonte ? erro : ok)(resumoFotos(r) + ".");
   } catch (e) {
     return erro((e as Error).message);
   }
