@@ -25,6 +25,8 @@ export type LogAutomacao = {
   erro: string | null;
   detalhes: Record<string, unknown> | null;
   duracao_ms: number | null;
+  /** de onde veio a informação (ESPN, API-Football, football-data.org, Gemini...) */
+  fonte: string | null;
   criado_em: string;
   ultima_em: string;
   repeticoes: number;
@@ -38,6 +40,8 @@ export type Registro = {
   erro?: string | null;
   detalhes?: unknown;
   duracaoMs?: number;
+  /** de onde veio a informação; com fonte principal e reserva, a que foi usada de fato */
+  fonte?: string | null;
 };
 
 /**
@@ -53,17 +57,23 @@ export async function registrarLog(db: SupabaseClient, r: Registro) {
     p_erro: r.erro ? r.erro.slice(0, 2000) : null,
     p_detalhes: r.detalhes ?? null,
     p_duracao_ms: r.duracaoMs ?? null,
+    p_fonte: r.fonte ?? null,
   });
   if (error) console.warn("[logs]", error.message);
 }
 
-/** Roda uma tarefa medindo o tempo; o resultado vira log (sucesso, pulada ou erro). Erro é relançado. */
+/**
+ * Roda uma tarefa medindo o tempo; o resultado vira log (sucesso, pulada ou erro). Erro é relançado.
+ * `fonte` é de onde a tarefa busca os dados: vale para o erro e para o sucesso, a não ser que `descrever`
+ * diga a fonte usada de fato (ex.: a reserva entrou no lugar da principal).
+ */
 export async function comLog<T>(
   db: SupabaseClient,
   campeonato: number | null,
   tarefa: Registro["tarefa"],
+  fonte: string | null,
   fn: () => Promise<T>,
-  descrever: (r: T) => { resultado?: Resultado; resumo: string } | null,
+  descrever: (r: T) => { resultado?: Resultado; resumo: string; fonte?: string | null } | null,
 ): Promise<T> {
   const inicio = Date.now();
   try {
@@ -75,6 +85,7 @@ export async function comLog<T>(
         tarefa,
         resultado: d.resultado ?? "sucesso",
         resumo: d.resumo,
+        fonte: d.fonte !== undefined ? d.fonte : fonte,
         detalhes: r,
         duracaoMs: Date.now() - inicio,
       });
@@ -86,6 +97,7 @@ export async function comLog<T>(
       tarefa,
       resultado: "erro",
       resumo: "Falhou",
+      fonte,
       erro: (e as Error).message,
       duracaoMs: Date.now() - inicio,
     });

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sincronizarCalendario } from "@/lib/sincronizar";
-import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
+import { buscarScoutsRodada, importarElencos, temReserva } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 import { campeonatosAtivos, type Campeonato } from "@/lib/campeonato";
@@ -59,14 +59,15 @@ export async function GET(request: NextRequest) {
 }
 
 async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, camp: Campeonato, params: URLSearchParams) {
-  const calendario = await comLog(db, camp.id, "calendario", () => sincronizarCalendario(camp), (r) =>
+  const calendario = await comLog(db, camp.id, "calendario", "football-data.org", () => sincronizarCalendario(camp), (r) =>
     "modoTeste" in r
-      ? { resultado: "pulada", resumo: "Modo de teste: o calendário real não é usado" }
+      ? { resultado: "pulada", resumo: "Modo de teste: o calendário real não é usado", fonte: null }
       : { resumo: `${r.partidas} jogos e ${r.clubes} clubes conferidos` },
   );
   // campeonato de verdade: tudo automático a cada chamada (cada parte só trabalha quando é a hora dela).
   // No modo de teste o relógio é do admin: scouts só se pedidos, e elencos/prováveis ficam com a tela de testes.
   const real = !camp.modo_teste;
+  const reserva = temReserva(camp.id) ? "ESPN (reserva: API-Football)" : "ESPN";
   const pular = (tarefa: Registro["tarefa"], resumo: string) =>
     registrarLog(db, { campeonato: camp.id, tarefa, resultado: "pulada", resumo });
 
@@ -89,12 +90,12 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
       await pular("scouts", `Sem jogo agora (rodada ${rodada.numero})`);
     }
     if (rodada && temJogo) {
-      const r = await comLog(db, camp.id, "scouts", () => buscarScoutsRodada(camp.id, rodada.numero), (r) => ({
+      const r = await comLog(db, camp.id, "scouts", reserva, () => buscarScoutsRodada(camp.id, rodada.numero), (r) => ({
+        fonte: r.fonte,
         resumo:
           `Rodada ${rodada.numero}: ${r.jogos} jogos encerrados, ${r.jogadores} atletas com scouts` +
           ("aoVivo" in r && r.aoVivo ? `, ${r.aoVivo} ao vivo` : "") +
-          (r.pendentes ? `, ${r.pendentes} por terminar` : "") +
-          ` (${r.fonte})`,
+          (r.pendentes ? `, ${r.pendentes} por terminar` : ""),
       }));
       // todos os jogos terminaram e os scouts chegaram: pontua sozinho
       let pontuada = false;
@@ -103,6 +104,7 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
           db,
           camp.id,
           "pontuacao",
+          `Sistema (scouts da ${r.fonte})`,
           async () => {
             const { error } = await db.rpc("pontuar_rodada_sistema", { p_numero: rodada.numero, p_campeonato: camp.id });
             if (error) throw new Error(error.message);
@@ -116,7 +118,7 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
         const { error } = await db.rpc("atualizar_parciais", { p_numero: rodada.numero, p_campeonato: camp.id });
         if (error) {
           console.warn("[parciais]", error.message);
-          await registrarLog(db, { campeonato: camp.id, tarefa: "pontuacao", resultado: "erro", resumo: `Parciais da rodada ${rodada.numero}`, erro: error.message });
+          await registrarLog(db, { campeonato: camp.id, tarefa: "pontuacao", resultado: "erro", resumo: `Parciais da rodada ${rodada.numero}`, erro: error.message, fonte: `Sistema (scouts da ${r.fonte})` });
         }
       }
       scouts = { rodada: rodada.numero, ...r, pontuada };
@@ -133,9 +135,9 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   else if (!(await reservar(db, camp.id, "ultima_importacao_elencos", 20))) await pular("elencos", "Já importados nas últimas 20 horas");
   else {
     try {
-      const r = await comLog(db, camp.id, "elencos", () => importarElencos(camp.id), (r) => {
+      const r = await comLog(db, camp.id, "elencos", reserva, () => importarElencos(camp.id), (r) => {
         const mudancas = "novosIds" in r ? `, ${r.novosIds.length} reforços (${r.precificados} com preço), ${r.saidas} saídas` : "";
-        return { resumo: `${r.jogadores} atletas de ${r.clubes} clubes${mudancas} (${r.fonte})` };
+        return { resumo: `${r.jogadores} atletas de ${r.clubes} clubes${mudancas}`, fonte: r.fonte };
       });
       elencos = {
         clubes: r.clubes,
@@ -152,8 +154,9 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   let provaveis = null;
   const descreverProvaveis = (r: Awaited<ReturnType<typeof atualizarProvaveis>>) =>
     r.rodada === null
-      ? { resultado: "pulada" as const, resumo: "Sem próxima rodada" }
+      ? { resultado: "pulada" as const, resumo: "Sem próxima rodada", fonte: null }
       : {
+          fonte: r.fonte,
           resumo: `Rodada ${r.rodada}: ${r.provaveis} prováveis, ${r.duvidas} dúvidas, ${r.fora} fora, ${r.suspensos} suspensos, notícias de ${r.clubesComNoticia} clubes`,
         };
   if (real) {
@@ -161,14 +164,14 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
     else if (!(await reservar(db, camp.id, "ultima_provaveis", 6))) await pular("provaveis", "Já atualizados nas últimas 6 horas");
     else {
       try {
-        provaveis = await comLog(db, camp.id, "provaveis", () => atualizarProvaveis(camp.id), descreverProvaveis);
+        provaveis = await comLog(db, camp.id, "provaveis", "Gemini + ESPN", () => atualizarProvaveis(camp.id), descreverProvaveis);
       } catch (e) {
         await liberar(db, camp.id, "ultima_provaveis", 6);
         provaveis = { erro: (e as Error).message };
       }
     }
   } else if (params.get("provaveis") && !(await provaveisRecentes(camp.id, 6))) {
-    provaveis = await comLog(db, camp.id, "provaveis", () => atualizarProvaveis(camp.id), descreverProvaveis);
+    provaveis = await comLog(db, camp.id, "provaveis", "Gemini + ESPN", () => atualizarProvaveis(camp.id), descreverProvaveis);
   } else {
     await pular("provaveis", "Modo de teste: prováveis pela tela de testes");
   }
@@ -179,8 +182,9 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   if (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA) {
     // foto é enfeite: se falhar, o resto da sincronização vale igual
     try {
-      fotos = await comLog(db, camp.id, "fotos", () => atualizarFotos(camp.id, Boolean(params.get("fotos"))), (r) => ({
+      fotos = await comLog(db, camp.id, "fotos", null, () => atualizarFotos(camp.id, Boolean(params.get("fotos"))), (r) => ({
         resumo: resumoFotos(r),
+        fonte: fontesFotos(r),
       }));
     } catch (e) {
       fotos = { erro: (e as Error).message };
@@ -189,6 +193,12 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
     await pular("fotos", "Já atualizadas nas últimas 20 horas");
   }
   return { calendario, scouts, elencos, provaveis, fotos };
+}
+
+/** Fontes das fotos nesta execução: a do campeonato e as que trouxeram foto nova (API-Football, ESPN). */
+function fontesFotos(r: Awaited<ReturnType<typeof atualizarFotos>>) {
+  const fontes = [r.fonte, r.daApiFootball || r.erroFonte?.includes("API-Football") ? "API-Football" : null, r.daEspn ? "ESPN" : null].filter(Boolean);
+  return [...new Set(fontes)].join(" + ") || "ESPN";
 }
 
 type Marca = "ultima_importacao_elencos" | "ultima_provaveis";

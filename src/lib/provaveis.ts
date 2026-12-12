@@ -221,7 +221,8 @@ export async function atualizarProvaveis(campeonatoId: number) {
   const db = createAdminClient();
   const camp = await lerCampeonato(db, campeonatoId);
   const rodada = await proximaRodada(db, campeonatoId);
-  if (!rodada) return { rodada: null, clubesComNoticia: 0, suspensos: 0, provaveis: 0, duvidas: 0, fora: 0, avisos: [] as string[] };
+  if (!rodada)
+    return { rodada: null, clubesComNoticia: 0, suspensos: 0, provaveis: 0, duvidas: 0, fora: 0, avisos: [] as string[], fonte: null as string | null };
 
   const [{ data: clubes }, lista] = await Promise.all([
     db.from("clubes").select("id, nome").eq("ativo", true).eq("campeonato_id", campeonatoId),
@@ -273,10 +274,12 @@ export async function atualizarProvaveis(campeonatoId: number) {
   // clube sem notícia: titular do último jogo é provável
   const comNoticia = new Set([...situacao.keys()].map((id) => lista.find((j) => j.id === id)?.clube_id));
   let titularesAntes = await titularesDoUltimoJogo(db, campeonatoId, rodada, lista);
+  let titularesDaEspn = reprise;
   // campeonato que entrou no meio da temporada (ex.: Premier League) não tem scouts das rodadas passadas:
   // pega na ESPN os titulares do último jogo já disputado de cada clube (até 3 rodadas para trás)
   if (!reprise && titularesAntes.size === 0) {
     titularesAntes = await titularesRecentesEspn(campeonatoId, rodada, lista, avisos);
+    titularesDaEspn = titularesAntes.size > 0;
   }
   for (const id of titularesAntes) {
     const j = lista.find((x) => x.id === id);
@@ -323,6 +326,14 @@ export async function atualizarProvaveis(campeonatoId: number) {
     duvidas: contar("duvida"),
     fora: contar("fora"),
     avisos,
+    // de onde veio: notícias pelo Gemini (pesquisa Google), titulares pela ESPN ou pelos scouts já gravados
+    fonte:
+      [
+        clubesComNoticia > 0 ? "Gemini" : null,
+        titularesDaEspn ? "ESPN" : titularesAntes.size > 0 ? "scouts gravados" : null,
+      ]
+        .filter(Boolean)
+        .join(" + ") || null,
   };
 }
 
