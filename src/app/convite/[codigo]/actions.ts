@@ -15,6 +15,8 @@ export async function entrarNaLiga(codigo: string) {
   if (!usuario) redirect(`/login?convite=${encodeURIComponent(codigo)}`);
 
   const liga = await entrarNaLigaDoConvite(supabase, codigo);
+  // sem PRO e já no limite: a página do convite explica
+  if (liga === "limite") redirect(`/convite/${encodeURIComponent(codigo)}`);
   if (!liga) redirect("/auth/sem-convite?invalido=1");
 
   const jar = await cookies();

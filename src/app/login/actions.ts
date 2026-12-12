@@ -85,6 +85,8 @@ export async function entrarComSenha(_: EstadoLogin, form: FormData): Promise<Es
   if (convite) {
     jar.delete(COOKIE_CONVITE);
     const liga = await entrarNaLigaDoConvite(supabase, convite);
+    // sem PRO e já no limite de ligas: a página do convite explica
+    if (liga === "limite") redirect(`/convite/${encodeURIComponent(convite)}`);
     if (liga) {
       // abre já no campeonato da liga do convite
       if (liga.campeonato_id) jar.set(COOKIE_CAMPEONATO, String(liga.campeonato_id), OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO);

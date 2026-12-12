@@ -72,6 +72,13 @@ async function Conteudo() {
         </ul>
       </section>
 
+      {!perfil.pro && (
+        <p className="text-center text-xs opacity-70">
+          Sem o PRO você joga em 1 liga por campeonato.{" "}
+          <span className="text-sky-400">⭐ Com o PRO, em quantas ligas quiser.</span>
+        </p>
+      )}
+
       <Link href="/ligas/nova" className="botao w-full">
         Criar minha liga
       </Link>
