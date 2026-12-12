@@ -323,3 +323,62 @@ export function resumoFotos(r: Awaited<ReturnType<typeof atualizarFotos>>) {
   ].filter(Boolean);
   return `${r.comFoto} de ${r.atletas} atletas com foto (${partes.join(", ")})` + (r.erroFonte ? `; falhou ${r.erroFonte}` : "");
 }
+
+// ------------------------------------------------------------------ cópia no nosso Storage
+
+/** Fotos copiadas para o nosso Storage: as da API-Football (o servidor dela limita quantas o navegador carrega). */
+const COPIAR_DE = "https://media.api-sports.io/";
+const BUCKET = "fotos";
+
+/**
+ * Baixa, devagar, as fotos que ainda apontam para a API-Football e grava no bucket `fotos` do Supabase,
+ * trocando o foto_url para o endereço do nosso Storage. Roda em toda sincronização, com poucas fotos por vez;
+ * se o servidor de imagens reclamar (429), para e continua na próxima.
+ */
+export async function copiarFotos(campeonatoId: number, limite = 40) {
+  const db = createAdminClient();
+  const { data } = await db
+    .from("jogadores")
+    .select("id, foto_url")
+    .eq("campeonato_id", campeonatoId)
+    .like("foto_url", `${COPIAR_DE}%`)
+    .limit(limite);
+  const pendentes = (data ?? []) as { id: number; foto_url: string }[];
+  let copiadas = 0;
+  let semFoto = 0;
+  let parou: string | null = null;
+  for (const j of pendentes) {
+    if (copiadas + semFoto > 0) await new Promise((r) => setTimeout(r, 1_000));
+    let resp: Response;
+    try {
+      resp = await fetch(j.foto_url, { cache: "no-store", signal: AbortSignal.timeout(TEMPO) });
+    } catch (e) {
+      parou = (e as Error).message;
+      break;
+    }
+    if (resp.status === 404) {
+      // a foto não existe mais: fica sem, e a tela mostra o escudo
+      await db.from("jogadores").update({ foto_url: null }).eq("id", j.id);
+      semFoto++;
+      continue;
+    }
+    if (!resp.ok || !(resp.headers.get("content-type") ?? "").startsWith("image")) {
+      parou = `imagens responderam ${resp.status}`;
+      break;
+    }
+    const tipo = resp.headers.get("content-type") ?? "image/png";
+    const nome = new URL(j.foto_url).pathname.replace(/^\/+/, "").replace(/[^a-zA-Z0-9._/-]/g, "_");
+    const caminho = `af/${nome}`;
+    const { error } = await db.storage
+      .from(BUCKET)
+      .upload(caminho, await resp.arrayBuffer(), { contentType: tipo, upsert: true, cacheControl: "31536000" });
+    if (error) {
+      parou = /bucket/i.test(error.message) ? "Falta rodar a migração 0032_fotos_storage.sql no Supabase." : error.message;
+      break;
+    }
+    const url = db.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl;
+    await db.from("jogadores").update({ foto_url: url }).eq("id", j.id);
+    copiadas++;
+  }
+  return { pendentes: pendentes.length, copiadas, semFoto, parou };
+}

@@ -4,7 +4,7 @@ import { buscarScoutsRodada, importarElencos, temReserva } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 import { campeonatosAtivos, type Campeonato } from "@/lib/campeonato";
-import { atualizarFotos, resumoFotos } from "@/lib/fotos";
+import { atualizarFotos, copiarFotos, resumoFotos } from "@/lib/fotos";
 import { comLog, registrarLog, type Registro } from "@/lib/logsAutomacao";
 
 /**
@@ -199,7 +199,24 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   } else {
     await pular("fotos", "Já atualizadas nas últimas 20 horas");
   }
-  return { calendario, scouts, elencos, provaveis, fotos };
+  // fotos da API-Football vão para o nosso Storage aos poucos (o servidor de imagens dela limita o navegador)
+  let copia = null;
+  try {
+    copia = await comLog(db, camp.id, "fotos", "API-Football", () => copiarFotos(camp.id), (r) =>
+      r.pendentes === 0
+        ? null
+        : {
+            resultado: r.parou && !r.copiadas ? ("erro" as const) : ("sucesso" as const),
+            resumo:
+              `${r.copiadas} fotos copiadas para o nosso Storage` +
+              (r.semFoto ? `, ${r.semFoto} não existiam mais` : "") +
+              (r.parou ? `; parou: ${r.parou}` : ""),
+          },
+    );
+  } catch (e) {
+    copia = { erro: (e as Error).message };
+  }
+  return { calendario, scouts, elencos, provaveis, fotos, copia };
 }
 
 /** Fontes das fotos nesta execução: a do campeonato e as que trouxeram foto nova (API-Football, ESPN). */
