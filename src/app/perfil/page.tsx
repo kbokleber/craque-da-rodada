@@ -4,6 +4,7 @@ import { moeda } from "@/lib/futebol";
 import { BotaoSair } from "@/components/BotaoSair";
 import { Carregando } from "@/components/Carregando";
 import { FormPerfil } from "./FormPerfil";
+import Link from "next/link";
 
 export default function PerfilPage() {
   return (
@@ -42,6 +43,9 @@ async function Conteudo() {
         camisa={perfil.camisa}
         clubes={(clubes ?? []).map((c) => c.nome)}
       />
+      <Link href="/senha" className="botao-sec block w-full text-center">
+        🔑 Trocar senha
+      </Link>
       <BotaoSair />
     </div>
   );
