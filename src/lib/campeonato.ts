@@ -18,6 +18,7 @@ export type Campeonato = {
   abrir_automatico: boolean;
   ultima_sincronizacao: string | null;
   ultima_importacao_elencos?: string | null;
+  ultima_atualizacao_fotos?: string | null;
   ativo?: boolean;
 };
 

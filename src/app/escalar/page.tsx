@@ -36,7 +36,7 @@ async function Conteudo() {
       .returns<Clube[]>(),
     supabase
       .from("jogadores")
-      .select("id, nome, posicao, preco, clube_id, ativo, espn_id, jogos, forcar_mercado, status, status_motivo, clubes!inner(ativo)")
+      .select("id, nome, posicao, preco, clube_id, ativo, espn_id, foto_url, jogos, forcar_mercado, status, status_motivo, clubes!inner(ativo)")
       .eq("campeonato_id", camp)
       .eq("ativo", true)
       .eq("clubes.ativo", true)

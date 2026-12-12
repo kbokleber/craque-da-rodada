@@ -10,6 +10,7 @@ import {
   atualizarProvaveisAdmin,
   definirPrecosIniciaisAdmin,
   importarElencosApi,
+  atualizarFotosAdmin,
   importarJogadores,
 } from "../actions";
 
@@ -56,6 +57,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
         </p>
         <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar os elencos da ESPN?">
           Importar elencos
+        </BotaoAcao>
+      </section>
+
+      <section className="cartao">
+        <h2 className="mb-2 font-semibold">Fotos dos atletas</h2>
+        <p className="mb-3 text-xs opacity-70">
+          Busca a foto de cada atleta na fonte do campeonato (Cartola no Brasileirão, Fantasy na Premier League) e, para
+          quem faltar, na ESPN. Roda sozinho uma vez por dia; quem não tem foto em lugar nenhum aparece com o escudo.
+        </p>
+        <BotaoAcao acao={atualizarFotosAdmin} className="botao w-full">
+          Atualizar fotos
         </BotaoAcao>
       </section>
 

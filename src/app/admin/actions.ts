@@ -412,6 +412,22 @@ export async function importarElencosApi(): Promise<Resultado> {
   }
 }
 
+export async function atualizarFotosAdmin(): Promise<Resultado> {
+  const { camp } = await exigirAdmin();
+  try {
+    const { atualizarFotos } = await import("@/lib/fotos");
+    const r = await atualizarFotos(camp);
+    revalidatePath("/escalar");
+    return (r.erroFonte ? erro : ok)(
+      `${r.comFoto} de ${r.atletas} atletas com foto` +
+        (r.fonte ? ` (${r.daFonte} pelo ${r.fonte}, ${r.daEspn} novas pela ESPN).` : ` (${r.daEspn} novas pela ESPN).`) +
+        (r.erroFonte ? ` Não consegui ler a fonte do campeonato: ${r.erroFonte}` : ""),
+    );
+  } catch (e) {
+    return erro((e as Error).message);
+  }
+}
+
 export async function editarJogador(_: Resultado, form: FormData): Promise<Resultado> {
   const { supabase } = await exigirAdmin();
   const id = num(form.get("id"));

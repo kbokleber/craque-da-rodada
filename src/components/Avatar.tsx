@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Camisa } from "@/components/Camisa";
 import type { Camisa as TipoCamisa } from "@/lib/futebol";
 
-/** Foto do atleta na ESPN (nem todo atleta tem; quando falta, a imagem não carrega). */
+/** Foto da ESPN, reserva de quem ainda não tem foto_url gravada (nem todo atleta tem; quando falta, a imagem não carrega). */
 export const fotoEspn = (espnId?: number | null) =>
   espnId ? `https://a.espncdn.com/i/headshots/soccer/players/full/${espnId}.png` : null;
 
@@ -38,6 +38,7 @@ export function Avatar({
           src={foto!}
           alt=""
           loading="lazy"
+          referrerPolicy="no-referrer"
           className="h-full w-full rounded-full bg-white/90 object-cover object-top"
           onError={() => setSemFoto(true)}
         />
