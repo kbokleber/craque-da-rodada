@@ -103,7 +103,7 @@ async function Conteudo() {
                 <BotaoAcao
                   acao={pontuarRodada.bind(null, r.numero)}
                   className="botao px-3 py-1.5 text-sm"
-                  confirmar="Pontuar a rodada? Confira se os scouts estão todos lançados. Isso não pode ser desfeito."
+                  confirmar="Pontuar a rodada? Confira se os scouts de todos os jogos já chegaram. Isso não pode ser desfeito."
                 >
                   Pontuar
                 </BotaoAcao>

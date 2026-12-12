@@ -2,19 +2,8 @@ import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
 import { NOME_POSICAO, type Clube, type Jogador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
-import { FormAcao } from "@/components/FormAcao";
-import { buscarScoutsApi, salvarScouts } from "../actions";
+import { buscarScoutsApi } from "../actions";
 import { BotaoAcao } from "@/components/BotaoAcao";
-
-// Scouts que fazem sentido para cada posição (o resto fica escondido para a tela caber no celular)
-const POR_POSICAO: Record<string, string[]> = {
-  GOL: ["SG", "DE", "DP", "GS", "G", "A", "FS", "FC", "CA", "CV", "GC", "PP"],
-  ZAG: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF"],
-  LAT: ["SG", "DS", "G", "A", "FS", "FC", "CA", "CV", "GC", "FD", "FF"],
-  MEI: ["G", "A", "DS", "FD", "FF", "FS", "FC", "I", "PP", "CA", "CV", "GC"],
-  ATA: ["G", "A", "FD", "FF", "FS", "FC", "I", "PP", "DS", "CA", "CV", "GC"],
-  TEC: ["V", "E", "D"],
-};
 
 export default function AdminScouts({ searchParams }: PageProps<"/admin/scouts">) {
   return (
@@ -95,7 +84,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
         <div className="cartao">
           <p className="mb-2 text-xs opacity-70">
             Os scouts chegam sozinhos depois dos jogos, e a rodada é pontuada sozinha quando todos terminam. Este botão
-            só força a busca agora (ESPN, grátis). Corrigir à mão abaixo é opcional.
+            só força a busca agora (ESPN, grátis).
           </p>
           <BotaoAcao acao={buscarScoutsApi.bind(null, rodada)} className="botao w-full">
             Buscar scouts da rodada {rodada} agora
@@ -108,47 +97,27 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/scou
       )}
 
       {rodada && clube && (
-        <FormAcao acao={salvarScouts} botao="Salvar scouts deste clube">
-          <input type="hidden" name="rodada" value={rodada} />
-          <p className="text-xs opacity-70">
-            Marque “jogou” para quem entrou em campo (mesmo sem scout) e preencha as quantidades. O que vier
-            diferente da API fica valendo como correção manual.
-          </p>
-          {jogadores.map((j) => {
-            const atual = existentes.get(j.id);
-            return (
-              <fieldset key={j.id} className="cartao p-3">
-                <legend className="sr-only">{j.nome}</legend>
-                <div className="mb-2 flex items-center justify-between">
-                  <div>
-                    <div className="font-semibold">{j.nome}</div>
+        <section className="cartao">
+          <p className="mb-2 text-xs opacity-70">Só para conferir o que veio das APIs nesta rodada.</p>
+          <ul className="divide-y divide-borda text-sm">
+            {jogadores.map((j) => {
+              const atual = existentes.get(j.id);
+              const lista = Object.entries(atual ?? {}).filter(([, v]) => v);
+              return (
+                <li key={j.id} className={`flex items-start gap-2 py-2 ${atual ? "" : "opacity-40"}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold">{j.nome}</div>
                     <div className="text-xs opacity-70">{NOME_POSICAO[j.posicao]}</div>
                   </div>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="jogou" value={j.id} defaultChecked={!!atual} className="h-5 w-5" />
-                    jogou
-                  </label>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {POR_POSICAO[j.posicao].map((sigla) => (
-                    <label key={sigla} className="text-center text-xs">
-                      {sigla}
-                      <input
-                        name={`s_${j.id}_${sigla}`}
-                        type="number"
-                        min={0}
-                        inputMode="numeric"
-                        defaultValue={atual?.[sigla] ?? ""}
-                        className="campo mt-0.5 px-1 py-2 text-center"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            );
-          })}
-          {jogadores.length === 0 && <p className="text-sm opacity-70">Nenhum jogador neste clube.</p>}
-        </FormAcao>
+                  <div className="text-right font-mono text-xs">
+                    {!atual ? "não jogou" : lista.length ? lista.map(([s, v]) => `${v} ${s}`).join(" · ") : "jogou, sem scout"}
+                  </div>
+                </li>
+              );
+            })}
+            {jogadores.length === 0 && <li className="py-2 opacity-70">Nenhum jogador neste clube.</li>}
+          </ul>
+        </section>
       )}
     </div>
   );

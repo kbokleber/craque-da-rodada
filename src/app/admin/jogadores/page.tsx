@@ -1,17 +1,13 @@
 import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
-import { type Clube, type Jogador } from "@/lib/futebol";
-import { EditarJogador } from "./EditarJogador";
+import { NOME_POSICAO, type Clube, type Jogador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
-import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import {
-  alternarJogador,
   atualizarProvaveisAdmin,
   definirPrecosIniciaisAdmin,
   importarElencosApi,
   atualizarFotosAdmin,
-  importarJogadores,
 } from "../actions";
 
 export default function AdminJogadores({ searchParams }: PageProps<"/admin/jogadores">) {
@@ -51,9 +47,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
         <p className="mb-3 text-xs opacity-70">
           Busca os elencos atuais dos 20 clubes na ESPN (grátis). Laterais são reconhecidos pelo último jogo de cada time.
           A ESPN não informa técnico: cada clube ganha um &quot;Técnico do clube&quot;, que pontua pelo resultado. Pode rodar
-          de novo quando quiser para trazer contratações; preços e posições ajustados não são alterados.
-          Quem ainda não jogou na temporada (a base) fica fora do mercado; na lista do clube, marque a caixinha ao lado
-          do número de jogos para liberar um atleta mesmo assim.
+          de novo quando quiser para trazer contratações; preços de quem já existe não são alterados.
+          Quem ainda não jogou na temporada (a base) fica fora do mercado até entrar em campo.
         </p>
         <BotaoAcao acao={importarElencosApi} className="botao w-full" confirmar="Importar os elencos da ESPN?">
           Importar elencos
@@ -109,23 +104,6 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
       </section>
 
       <section className="cartao">
-        <h2 className="mb-1 font-bold">Importar jogadores por planilha</h2>
-        <p className="mb-3 text-xs opacity-70">
-          Cole uma linha por jogador no formato <code>Nome;Clube;SIGLA;POSIÇÃO;PREÇO</code>. Posições: GOL, LAT, ZAG,
-          MEI, ATA, TEC. Clubes novos são criados sozinhos e jogador repetido é atualizado. Dá para copiar direto de uma
-          planilha.
-        </p>
-        <FormAcao acao={importarJogadores} botao="Importar">
-          <textarea
-            name="csv"
-            rows={6}
-            className="campo font-mono text-xs"
-            placeholder={"Fulano da Silva;Clube Exemplo;EXE;ATA;12,5\nTécnico Exemplo;Clube Exemplo;EXE;TEC;8"}
-          />
-        </FormAcao>
-      </section>
-
-      <section className="cartao">
         <h2 className="mb-2 font-bold">Clubes ({clubes?.length ?? 0})</h2>
         <div className="flex flex-wrap gap-2">
           {(clubes ?? []).map((c) => (
@@ -142,13 +120,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
 
       {clubeSel && (
         <section className="cartao">
-          <h2 className="mb-2 font-bold">{clubes?.find((c) => c.id === clubeSel)?.nome}</h2>
+          <h2 className="mb-1 font-bold">{clubes?.find((c) => c.id === clubeSel)?.nome}</h2>
+          <p className="mb-2 text-xs opacity-70">
+            Só para conferir: posição, jogos e preço vêm das APIs. Apagados estão fora do mercado.
+          </p>
           <ul className="divide-y divide-borda">
             {(jogadores ?? []).map((j) => (
               <li key={j.id} className={`flex items-center gap-2 py-2 text-sm ${j.ativo ? "" : "opacity-40"}`}>
                 <span className="min-w-0 flex-1 truncate">{j.nome}</span>
-                <EditarJogador jogador={{ ...j, preco: Number(j.preco) }} />
-                <BotaoAcao acao={alternarJogador.bind(null, j.id, !j.ativo)}>{j.ativo ? "Tirar" : "Voltar"}</BotaoAcao>
+                <span className="w-20 text-xs opacity-70">{NOME_POSICAO[j.posicao]}</span>
+                <span className="w-10 text-right text-xs opacity-70">{j.jogos ?? 0}j</span>
+                <span className="w-16 text-right font-mono text-xs">F$ {Number(j.preco).toFixed(2)}</span>
               </li>
             ))}
           </ul>
