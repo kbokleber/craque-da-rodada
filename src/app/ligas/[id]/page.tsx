@@ -37,7 +37,7 @@ async function Conteudo({
   const { supabase, perfil } = await exigirGerenciarLiga(id);
   const nova = (await searchParams).nova === "1";
 
-  const [{ data: liga }, { data }, { data: conhecidos }] = await Promise.all([
+  const [{ data: liga }, { data }, { data: conhecidos }, { data: porEmail }] = await Promise.all([
     supabase
       .from("ligas")
       .select("id, nome, codigo_convite, taxa_inscricao, chave_pix, instrucoes_pagamento, campeonatos(nome)")
@@ -49,6 +49,7 @@ async function Conteudo({
       .eq("liga_id", id)
       .order("entrou_em"),
     supabase.rpc("conhecidos_para_convidar", { p_liga: id }),
+    supabase.from("liga_convites_email").select("email").eq("liga_id", id).order("criado_em"),
   ]);
   if (!liga) notFound();
 
@@ -89,10 +90,14 @@ async function Conteudo({
       <section className="cartao">
         <h2 className="mb-1 font-bold">Convidar quem já joga</h2>
         <p className="mb-3 text-xs opacity-70">
-          Aparecem aqui só as pessoas que já estão em outra liga com você. Para qualquer outra, use o e-mail exato da
-          conta dela. O convite aparece no app da pessoa para ela aceitar ou recusar.
+          Aparecem aqui só as pessoas que já estão em outra liga com você. Para qualquer outra, use o e-mail dela. O
+          convite aparece no app da pessoa (quando ela entrar com esse e-mail) para aceitar ou recusar.
         </p>
-        <ConvidarConhecidos ligaId={id} conhecidos={lista} />
+        <ConvidarConhecidos
+          ligaId={id}
+          conhecidos={lista}
+          emails={(porEmail ?? []).map((c) => c.email as string)}
+        />
       </section>
 
       <section className="cartao">

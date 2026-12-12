@@ -38,8 +38,14 @@ export async function salvarLiga(_: Resultado, form: FormData): Promise<Resultad
   const { supabase } = await exigirGerenciarLiga(id);
   const dados = dadosLiga(form);
   if (!dados.nome || Number.isNaN(dados.taxa_inscricao)) return erro("Dê um nome e confira a taxa.");
-  const { error } = await supabase.from("ligas").update(dados).eq("id", id);
-  if (error) return erro("Não deu para salvar. Tente de novo.");
+  const { error } = await supabase.rpc("salvar_liga", {
+    p_liga: id,
+    p_nome: dados.nome,
+    p_taxa: dados.taxa_inscricao,
+    p_chave_pix: dados.chave_pix,
+    p_instrucoes: dados.instrucoes_pagamento,
+  });
+  if (error) return erro(mensagemDoBanco(error, "Não deu para salvar. Tente de novo."));
   revalidatePath("/", "layout");
   return ok("Liga salva.");
 }
@@ -60,11 +66,7 @@ export async function gerarNovoConvite(ligaId: number) {
 
 export async function marcarPagamento(ligaId: number, usuarioId: string, pago: boolean) {
   const { supabase } = await exigirGerenciarLiga(ligaId);
-  await supabase
-    .from("liga_membros")
-    .update({ inscricao_paga: pago, inscricao_paga_em: pago ? new Date().toISOString() : null })
-    .eq("liga_id", ligaId)
-    .eq("usuario_id", usuarioId);
+  await supabase.rpc("marcar_pagamento_liga", { p_liga: ligaId, p_usuario: usuarioId, p_pago: pago });
   atualizar(ligaId);
 }
 
@@ -93,12 +95,18 @@ export async function convidarPorEmail(_: Resultado, form: FormData): Promise<Re
   if (error) return erro(mensagemDoBanco(error, "Não deu para convidar. Tente de novo."));
   atualizar(ligaId);
   return ok(
-    `Se ${email} já tiver conta no app, o convite aparece para a pessoa aceitar. Se ainda não tiver, mande o link de convite acima.`,
+    `Convite guardado para ${email}. Quando a pessoa entrar no app com esse e-mail, o convite aparece para ela aceitar. Se ela ainda não tem conta, mande também o link de convite acima.`,
   );
 }
 
 export async function cancelarConvite(ligaId: number, usuarioId: string) {
   const { supabase } = await exigirGerenciarLiga(ligaId);
   await supabase.from("liga_convites").delete().eq("liga_id", ligaId).eq("usuario_id", usuarioId);
+  atualizar(ligaId);
+}
+
+export async function cancelarConviteEmail(ligaId: number, email: string) {
+  const { supabase } = await exigirGerenciarLiga(ligaId);
+  await supabase.from("liga_convites_email").delete().eq("liga_id", ligaId).eq("email", email);
   atualizar(ligaId);
 }
