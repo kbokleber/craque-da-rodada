@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Avatar, fotoEspn } from "@/components/Avatar";
 import { Camisa } from "@/components/Camisa";
 import {
@@ -56,35 +56,43 @@ const POS_BANCO: Posicao[] = ["GOL", "ZAG", "LAT", "MEI", "ATA"];
 type Banco = Partial<Record<Posicao, number>>;
 type Opcoes = { indice?: number; trocar?: number; reserva?: boolean };
 
-/** Uma vaga no campo: posição, índice dentro da posição, rótulo e coordenadas (% do gramado). */
-type Vaga = { posicao: Posicao; indice: number; rotulo: string; x: number; y: number };
+/**
+ * Uma vaga no campo: posição, índice dentro da posição, rótulo, coordenadas do centro (% do gramado)
+ * e largura da vaga (% do gramado), para que nome e preço caibam sem sair do campo.
+ */
+type Vaga = { posicao: Posicao; indice: number; rotulo: string; x: number; y: number; w: number };
 
-// Distribui n jogadores na largura do campo, do lado esquerdo para o direito.
-function espalhar(n: number, de = 12, ate = 88) {
-  if (n === 1) return [50];
-  return Array.from({ length: n }, (_, i) => de + ((ate - de) * i) / (n - 1));
+/**
+ * Distribui n vagas numa linha do campo, centralizadas. A largura de cada vaga encolhe com o
+ * número de jogadores na linha, e as vagas das pontas nunca passam da borda do gramado.
+ */
+function linha(n: number) {
+  const w = Math.min(23, 98 / n);
+  const passo = n > 1 ? Math.min(26, (98 - w) / (n - 1)) : 0;
+  return { w, xs: Array.from({ length: n }, (_, i) => 50 + (i - (n - 1) / 2) * passo) };
 }
 
-/** Monta as vagas do gramado para a formação (o técnico fica fora do campo). */
+/** Monta as vagas do gramado para a formação; o técnico fica no canto, ao lado do goleiro. */
 function montarVagas(vagas: Record<Posicao, number>): Vaga[] {
   const lista: Vaga[] = [];
+  const add = (itens: { posicao: Posicao; indice: number; rotulo: string }[], y: number) => {
+    const { w, xs } = linha(itens.length);
+    itens.forEach((it, i) => lista.push({ ...it, x: xs[i], y, w }));
+  };
+  const seq = (posicao: Posicao, n: number, rotulo: string = posicao) =>
+    Array.from({ length: n }, (_, indice) => ({ posicao, indice, rotulo }));
 
-  // Ataque e meio
-  espalhar(vagas.ATA, 22, 78).forEach((x, i) => lista.push({ posicao: "ATA", indice: i, rotulo: "ATA", x, y: 13 }));
-  espalhar(vagas.MEI, 10, 90).forEach((x, i) => lista.push({ posicao: "MEI", indice: i, rotulo: "MEI", x, y: 37 }));
-
-  // Defesa: lateral esquerdo, zagueiros no meio, lateral direito
-  if (vagas.LAT >= 2) {
-    lista.push({ posicao: "LAT", indice: 0, rotulo: "LE", x: 10, y: 61 });
-    lista.push({ posicao: "LAT", indice: 1, rotulo: "LD", x: 90, y: 61 });
-    espalhar(vagas.ZAG, vagas.ZAG === 3 ? 30 : 34, vagas.ZAG === 3 ? 70 : 66).forEach((x, i) =>
-      lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 65 }),
-    );
-  } else {
-    espalhar(vagas.ZAG, 20, 80).forEach((x, i) => lista.push({ posicao: "ZAG", indice: i, rotulo: "ZAG", x, y: 66 }));
-  }
-
-  lista.push({ posicao: "GOL", indice: 0, rotulo: "GOL", x: 50, y: 88 });
+  add(seq("ATA", vagas.ATA), 12);
+  add(seq("MEI", vagas.MEI), 37);
+  // Defesa numa linha só: lateral esquerdo, zagueiros no meio, lateral direito
+  add(
+    vagas.LAT >= 2
+      ? [{ posicao: "LAT", indice: 0, rotulo: "LE" }, ...seq("ZAG", vagas.ZAG), { posicao: "LAT", indice: 1, rotulo: "LD" }]
+      : seq("ZAG", vagas.ZAG),
+    62,
+  );
+  lista.push({ posicao: "GOL", indice: 0, rotulo: "GOL", x: 50, y: 85, w: 23 });
+  if (vagas.TEC > 0) lista.push({ posicao: "TEC", indice: 0, rotulo: "TEC", x: 12.5, y: 85, w: 23 });
   return lista;
 }
 
@@ -171,6 +179,18 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
   const porPosicao = (p: Posicao) => doTime.filter((j) => j.posicao === p);
   const completo = POSICOES.every((p) => porPosicao(p).length === vagas[p]);
   const vagasCampo = useMemo(() => montarVagas(vagas), [vagas]);
+
+  // Foto dos atletas acompanha a largura do gramado, para caber 5 por linha no celular
+  const refCampo = useRef<HTMLDivElement>(null);
+  const [larguraCampo, setLarguraCampo] = useState(360);
+  useEffect(() => {
+    const el = refCampo.current;
+    if (!el) return;
+    const obs = new ResizeObserver(([e]) => setLarguraCampo(e.contentRect.width));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const tamanhoFoto = Math.round(Math.min(48, Math.max(32, larguraCampo * 0.125)));
 
   function trocarFormacao(f: string) {
     setFormacao(f);
@@ -344,12 +364,15 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     nomeVaga: string,
     aoAdicionar: () => void,
     emBanco = false,
+    tamanho = 44,
   ) {
     const j = id != null ? porId.get(id) : undefined;
     if (!j) {
       return (
         <button onClick={aoAdicionar} className="group flex flex-col items-center gap-1" aria-label={`Escolher ${nomeVaga}`}>
-          <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-dashed border-white/70 bg-black/25 text-2xl leading-none text-white shadow-md transition group-active:scale-95">
+          <span
+            style={{ width: tamanho, height: tamanho }}
+            className="flex items-center justify-center rounded-full border-2 border-dashed border-white/70 bg-black/25 text-2xl leading-none text-white shadow-md transition group-active:scale-95">
             +
           </span>
           <span className="rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
@@ -365,7 +388,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
         aria-label={`${j.nome}, ${nomeVaga}`}
       >
         <span className="relative">
-          {avatar(j, 44)}
+          {avatar(j, tamanho)}
           {capitao === j.id && (
             <span className="absolute -right-1.5 -top-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-destaque text-[10px] font-black text-black">
               C
@@ -387,7 +410,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
             </span>
           )}
         </span>
-        <span className="mt-0.5 block w-full max-w-[80px] truncate text-center text-[11px] font-bold leading-tight text-white [text-shadow:0_1px_2px_rgba(0,0,0,.9)]">
+        <span className="mt-0.5 block w-full max-w-[80px] truncate text-center text-[10px] font-bold min-[380px]:text-[11px] leading-tight text-white [text-shadow:0_1px_2px_rgba(0,0,0,.9)]">
           {j.nome}
         </span>
         <span className="block whitespace-nowrap text-center text-[10px] leading-tight text-white/85 [text-shadow:0_1px_2px_rgba(0,0,0,.9)]">
@@ -459,10 +482,11 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
         ))}
       </div>
 
-      {/* Gramado + técnico ao lado */}
-      <div className="flex items-stretch gap-2">
+      {/* Gramado (o técnico fica no canto, ao lado do goleiro) */}
+      <div className="mx-auto w-full max-w-[460px]">
         <div
-          className="relative aspect-[100/150] flex-1 overflow-hidden rounded-xl border-2 border-white/20 shadow-lg"
+          ref={refCampo}
+          className="relative aspect-[100/150] w-full overflow-hidden rounded-xl border-2 border-white/20 shadow-lg"
           style={{
             background:
               "repeating-linear-gradient(180deg, #2f8f46 0 10%, #2a8340 10% 20%)",
@@ -496,25 +520,20 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
           {vagasCampo.map((v) => (
             <div
               key={`${v.posicao}-${v.indice}`}
-              className="absolute flex w-[22%] -translate-x-1/2 -translate-y-1/2 justify-center"
-              style={{ left: `${v.x}%`, top: `${v.y}%` }}
+              className="absolute flex -translate-x-1/2 -translate-y-1/2 justify-center px-0.5"
+              style={{ left: `${v.x}%`, top: `${v.y}%`, width: `${v.w}%` }}
             >
-              {vaga(lugares[v.posicao][v.indice], v.rotulo, NOME_POSICAO[v.posicao], () => abrirMercado(v.posicao, { indice: v.indice }))}
+              {vaga(
+                lugares[v.posicao][v.indice],
+                v.rotulo,
+                NOME_POSICAO[v.posicao],
+                () => abrirMercado(v.posicao, { indice: v.indice }),
+                v.posicao === "TEC",
+                tamanhoFoto,
+              )}
             </div>
           ))}
         </div>
-
-        {/* Técnico fica fora do gramado, do lado direito */}
-        {vagas.TEC > 0 && (
-          <div className="flex w-[76px] shrink-0 flex-col justify-end">
-            <div className="rounded-xl border border-borda bg-card px-1 pb-2 pt-1.5">
-              <div className="mb-1.5 text-center text-[10px] font-bold uppercase tracking-wide opacity-70">
-                Técnico
-              </div>
-              {vaga(lugares.TEC[0], "TEC", "Técnico", () => abrirMercado("TEC", { indice: 0 }))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Banco de reservas */}
