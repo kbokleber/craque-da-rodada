@@ -5,7 +5,7 @@ import { dataHora, type Rodada } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { fecharRodada, pontuarRodada, salvarCalendario, sincronizarAgora } from "../actions";
+import { abrirRodada, fecharRodada, pontuarRodada, salvarCalendario, sincronizarAgora } from "../actions";
 
 export default function AdminRodadas() {
   return (
@@ -24,6 +24,7 @@ async function Conteudo() {
     .eq("campeonato_id", camp)
     .order("numero", { ascending: false })
     .returns<Rodada[]>();
+  const proxima = (rodadas?.[0]?.numero ?? 0) + 1;
 
   return (
     <div className="space-y-6">
@@ -57,6 +58,23 @@ async function Conteudo() {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="abrir_automatico" defaultChecked={config?.abrir_automatico} className="h-5 w-5" />
             Abrir a próxima rodada automaticamente
+          </label>
+        </FormAcao>
+      </section>
+
+      <section className="cartao">
+        <h2 className="mb-1 font-bold">Abrir mercado manualmente</h2>
+        <p className="mb-3 text-xs opacity-70">
+          Abrir uma rodada fecha a que estiver aberta. No horário de fechamento ninguém consegue mais mexer no time.
+        </p>
+        <FormAcao acao={abrirRodada} botao="Abrir mercado">
+          <label className="block text-sm">
+            Rodada
+            <input name="numero" type="number" min={1} max={38} defaultValue={proxima} className="campo mt-1" />
+          </label>
+          <label className="block text-sm">
+            Fecha em (horário de Brasília). Em branco = usa o horário calculado pelos jogos.
+            <input name="fecha_em" type="datetime-local" className="campo mt-1" />
           </label>
         </FormAcao>
       </section>

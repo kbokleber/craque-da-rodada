@@ -169,6 +169,20 @@ export async function removerMembro(usuarioId: string) {
 
 // ---------------------------------------------------------------- Rodadas
 
+export async function abrirRodada(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase, camp } = await exigirAdmin();
+  const numero = num(form.get("numero"));
+  const fecha = String(form.get("fecha_em") ?? "");
+  if (!Number.isInteger(numero) || numero < 1 || numero > 38) return erro("Rodada deve ser de 1 a 38.");
+  // o campo datetime-local vem sem fuso: tratamos como horário de Brasília
+  const fechaEm = fecha ? new Date(`${fecha}:00-03:00`).toISOString() : null;
+
+  const { error } = await supabase.rpc("abrir_rodada", { p_numero: numero, p_fecha_em: fechaEm, p_campeonato: camp });
+  if (error) return erro(error.message);
+  revalidatePath("/", "layout");
+  return ok(`Mercado da rodada ${numero} aberto.`);
+}
+
 export async function fecharRodada(numero: number) {
   const { supabase, camp } = await exigirAdmin();
   await supabase.rpc("fechar_rodada", { p_numero: numero, p_campeonato: camp });
