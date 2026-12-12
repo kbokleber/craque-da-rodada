@@ -8,17 +8,15 @@ import { atualizarFotos } from "@/lib/fotos";
 
 /**
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
- * Roda para cada campeonato ativo (Brasileirão, Premier League...), um de cada vez.
- *   /api/sincronizar           → calendário e placares (football-data.org, grátis)
- *   /api/sincronizar?scouts=1  → também busca os scouts da rodada em andamento (ESPN grátis; API-Football de reserva)
- *                                e pontua a rodada sozinho quando todos os jogos terminaram. Com jogo rolando, grava as
- *                                parciais ao vivo. Pode agendar a cada 15 minutos o tempo todo: sem jogo, não faz nada
- *   /api/sincronizar?elencos=1 → também relê os elencos da ESPN (no máximo 1 vez por dia): reforços entram com
- *                                preço pela fórmula, transferidos mudam de clube e quem saiu da Série A deixa o mercado
- *   /api/sincronizar?provaveis=1 → também atualiza os prováveis da próxima rodada (suspensos, notícias via Gemini,
- *                                titulares do último jogo), no máximo a cada 6 horas
- * Em qualquer chamada, as fotos dos atletas são atualizadas no máximo 1 vez por dia (Cartola, Fantasy da Premier
- * League ou ESPN); com ?fotos=1, na hora.
+ * Basta uma tarefa a cada 5 minutos (`node scripts/sincronizar.mjs`). Para cada campeonato ativo, em cada chamada:
+ *   - calendário e placares (football-data.org, grátis): clubes, jogos, rodadas e o prazo do mercado
+ *   - scouts da rodada em andamento (ESPN grátis; API-Football de reserva no Brasileirão), só quando tem jogo
+ *     começando, rolando ou recém-terminado; com jogo rolando grava as parciais e, quando todos terminam, pontua
+ *   - elencos da ESPN 1 vez por dia (e na hora, num campeonato novo): atletas novos com preço pela fórmula,
+ *     transferidos mudam de clube e quem saiu deixa o mercado
+ *   - prováveis da próxima rodada a cada 6 horas (suspensos, notícias via Gemini, titulares do último jogo)
+ *   - fotos dos atletas 1 vez por dia (Cartola, Fantasy da Premier League ou ESPN); com ?fotos=1, na hora
+ * No modo de teste o relógio é do admin: só o que for pedido (?scouts=1, ?provaveis=1).
  */
 export async function GET(request: NextRequest) {
   const segredo = process.env.CRON_SECRET;
@@ -48,8 +46,12 @@ export async function GET(request: NextRequest) {
 
 async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, camp: Campeonato, params: URLSearchParams) {
   const calendario = await sincronizarCalendario(camp);
+  // campeonato de verdade: tudo automático a cada chamada (cada parte só trabalha quando é a hora dela).
+  // No modo de teste o relógio é do admin: scouts só se pedidos, e elencos/prováveis ficam com a tela de testes.
+  const real = !camp.modo_teste;
+
   let scouts = null;
-  if (params.get("scouts")) {
+  if (real || params.get("scouts")) {
     const { data: rodada } = await db
       .from("rodadas")
       .select("numero")
@@ -78,22 +80,40 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
       scouts = { rodada: rodada.numero, ...r, pontuada };
     }
   }
+
+  // elencos: 1 vez por dia (e logo na primeira chamada de um campeonato novo). Atletas novos entram com o preço
+  // pela temporada anterior (ou pela relevância da IA), transferidos mudam de clube e quem saiu deixa o mercado.
   let elencos = null;
-  if (params.get("elencos")) {
-    const ultima = camp.ultima_importacao_elencos ? new Date(camp.ultima_importacao_elencos).getTime() : 0;
-    if (!camp.modo_teste && Date.now() - ultima > 20 * 3600_000) {
+  if (real && calendario.clubes > 0 && (await reservar(db, camp.id, "ultima_importacao_elencos", 20))) {
+    try {
       const r = await importarElencos(camp.id);
-      await db.from("campeonatos").update({ ultima_importacao_elencos: new Date().toISOString() }).eq("id", camp.id);
-      elencos = { clubes: r.clubes, jogadores: r.jogadores, ...("novosIds" in r ? { reforcos: r.novosIds.length, saidas: r.saidas } : {}) };
+      elencos = {
+        clubes: r.clubes,
+        jogadores: r.jogadores,
+        ...("novosIds" in r ? { reforcos: r.novosIds.length, precificados: r.precificados, saidas: r.saidas } : {}),
+      };
+    } catch (e) {
+      await liberar(db, camp.id, "ultima_importacao_elencos", 20);
+      throw e;
     }
   }
+
+  // prováveis da próxima rodada: a cada 6 horas, quando já há atletas
   let provaveis = null;
-  if (params.get("provaveis") && !(await provaveisRecentes(camp.id, 6))) {
+  if (real && (await temAtletas(db, camp.id)) && (await reservar(db, camp.id, "ultima_provaveis", 6))) {
+    try {
+      provaveis = await atualizarProvaveis(camp.id);
+    } catch (e) {
+      await liberar(db, camp.id, "ultima_provaveis", 6);
+      provaveis = { erro: (e as Error).message };
+    }
+  } else if (!real && params.get("provaveis") && !(await provaveisRecentes(camp.id, 6))) {
     provaveis = await atualizarProvaveis(camp.id);
   }
+
   let fotos = null;
   const ultimaFoto = camp.ultima_atualizacao_fotos ? new Date(camp.ultima_atualizacao_fotos).getTime() : 0;
-  if (!camp.modo_teste && (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA)) {
+  if (real && (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA)) {
     // foto é enfeite: se falhar, o resto da sincronização vale igual
     try {
       fotos = await atualizarFotos(camp.id);
@@ -102,6 +122,39 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
     }
   }
   return { calendario, scouts, elencos, provaveis, fotos };
+}
+
+type Marca = "ultima_importacao_elencos" | "ultima_provaveis";
+
+/**
+ * Reserva a vez de uma tarefa demorada: grava "agora" na marca só se a última foi há mais de `horas`.
+ * Duas chamadas ao mesmo tempo (a tarefa roda a cada 5 minutos) não fazem o mesmo trabalho duas vezes.
+ */
+async function reservar(db: ReturnType<typeof createAdminClient>, campeonatoId: number, marca: Marca, horas: number) {
+  const limite = new Date(Date.now() - horas * HORA).toISOString();
+  const { data, error } = await db
+    .from("campeonatos")
+    .update({ [marca]: new Date().toISOString() })
+    .eq("id", campeonatoId)
+    .or(`${marca}.is.null,${marca}.lt.${limite}`)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+/** Deu erro: tenta de novo em 1 hora, em vez de esperar o intervalo inteiro. */
+async function liberar(db: ReturnType<typeof createAdminClient>, campeonatoId: number, marca: Marca, horas: number) {
+  const daquiUmaHora = new Date(Date.now() - (horas - 1) * HORA).toISOString();
+  await db.from("campeonatos").update({ [marca]: daquiUmaHora }).eq("id", campeonatoId);
+}
+
+async function temAtletas(db: ReturnType<typeof createAdminClient>, campeonatoId: number) {
+  const { count } = await db
+    .from("jogadores")
+    .select("id", { count: "exact", head: true })
+    .eq("campeonato_id", campeonatoId)
+    .eq("ativo", true);
+  return (count ?? 0) > 0;
 }
 
 const HORA = 3600_000;

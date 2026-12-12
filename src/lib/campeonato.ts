@@ -19,6 +19,7 @@ export type Campeonato = {
   ultima_sincronizacao: string | null;
   ultima_importacao_elencos?: string | null;
   ultima_atualizacao_fotos?: string | null;
+  ultima_provaveis?: string | null;
   ativo?: boolean;
 };
 
