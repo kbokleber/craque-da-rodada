@@ -1,10 +1,9 @@
 // Chama a sincronização dentro do container.
-// No Coolify (Scheduled Tasks):
-//   node scripts/sincronizar.mjs          → calendário e placares (grátis, pode rodar a cada poucos minutos)
-//   node scripts/sincronizar.mjs scouts   → também busca scouts da rodada (ESPN), com as parciais dos jogos rolando.
-//                                          Agende a cada 15 minutos: sem jogo acontecendo, não faz nada
-//   node scripts/sincronizar.mjs elencos   → também relê os elencos (janela de transferências; no máximo 1 vez por dia)
-//   node scripts/sincronizar.mjs provaveis → também atualiza os prováveis (no máximo a cada 6 horas; 20 pedidos ao Gemini)
+// No Coolify (Scheduled Tasks), basta uma tarefa:
+//   node scripts/sincronizar.mjs   a cada 5 minutos (cron */5 * * * *)
+// Em cada chamada, para cada campeonato: calendário e prazos; scouts e parciais só quando tem jogo; elencos 1 vez
+// por dia; prováveis a cada 6 horas; fotos 1 vez por dia. Cada parte só trabalha quando é a hora dela.
+// Os argumentos scouts / provaveis / elencos ainda são aceitos (servem para o modo de teste).
 const params = new URLSearchParams();
 if (process.argv.includes("scouts")) params.set("scouts", "1");
 if (process.argv.includes("provaveis")) params.set("provaveis", "1");
