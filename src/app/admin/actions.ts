@@ -242,7 +242,7 @@ export async function sincronizarAgora(): Promise<Resultado> {
     const { sincronizarCalendario } = await import("@/lib/sincronizar");
     const { lerCampeonato } = await import("@/lib/campeonato");
     const { createAdminClient } = await import("@/lib/supabase/admin");
-    const r = await sincronizarCalendario(await lerCampeonato(createAdminClient(), camp));
+    const r = await sincronizarCalendario(await lerCampeonato(createAdminClient(), camp), true);
     if ("modoTeste" in r) return ok("Modo de teste ligado: o calendário real não é sincronizado.");
     revalidatePath("/", "layout");
     return ok(`Calendário atualizado: ${r.partidas} jogos de ${r.clubes} clubes.`);
