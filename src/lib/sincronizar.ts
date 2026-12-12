@@ -67,11 +67,24 @@ export async function salvarClubes(db: Db, campeonatoId: number, partidas: Parti
 }
 
 /** Busca os jogos de um campeonato e atualiza clubes, partidas, rodadas e prazos. */
-export async function sincronizarCalendario(camp: Campeonato) {
+/** `forcar`: busca o calendário inteiro agora (botão do admin), sem esperar a hora dele. */
+export async function sincronizarCalendario(camp: Campeonato, forcar = false) {
   const db = createAdminClient();
   // no modo de teste o relógio é do admin: o calendário real não mexe em nada
   if (camp.modo_teste) return { partidas: 0, clubes: 0, modoTeste: true };
   const temporada = camp.temporada ?? new Date().getFullYear();
+
+  const motivo = forcar ? "pedido pelo admin" : await motivoCalendarioCompleto(db, camp);
+  if (!motivo) {
+    // só o relógio: abre e fecha o mercado pelos prazos já gravados (consulta ao banco, nenhuma API)
+    await db.rpc("atualizar_rodadas", { p_campeonato: camp.id });
+    const { count } = await db
+      .from("clubes")
+      .select("id", { count: "exact", head: true })
+      .eq("campeonato_id", camp.id)
+      .eq("ativo", true);
+    return { partidas: 0, clubes: count ?? 0, rapido: true as const };
+  }
 
   const partidas = await buscarJogosTemporada(camp, temporada);
   const { porExterno, clubes } = await salvarClubes(db, camp.id, partidas);
@@ -111,7 +124,49 @@ export async function sincronizarCalendario(camp: Campeonato) {
   await db.rpc("atualizar_rodadas", { p_campeonato: camp.id });
   await db.from("campeonatos").update({ ultima_sincronizacao: new Date().toISOString() }).eq("id", camp.id);
 
-  return { partidas: partidas.length, clubes };
+  return { partidas: partidas.length, clubes, motivo };
+}
+
+const MINUTO = 60_000;
+const HORA = 60 * MINUTO;
+
+/**
+ * O calendário inteiro (football-data.org) não precisa vir a cada 5 minutos: datas mudam pouco. Busca de novo quando:
+ *   - passaram 6 horas desde a última vez (ou nunca veio);
+ *   - o mercado fecha nas próximas 3 horas: a cada 30 minutos, para pegar jogo remarcado antes do fechamento;
+ *   - tem jogo rolando ou recém-terminado (começou nas últimas 3 horas): a cada 15 minutos, pelos placares.
+ * Devolve o motivo, ou null quando basta conferir o relógio.
+ */
+async function motivoCalendarioCompleto(db: ReturnType<typeof createAdminClient>, camp: Campeonato) {
+  const ultima = camp.ultima_sincronizacao ? new Date(camp.ultima_sincronizacao).getTime() : 0;
+  const agora = Date.now();
+  const desde = agora - ultima;
+  if (desde >= 6 * HORA) return "6 horas desde a última";
+
+  if (desde >= 30 * MINUTO) {
+    const { data: aberta } = await db
+      .from("rodadas")
+      .select("fecha_em")
+      .eq("campeonato_id", camp.id)
+      .eq("status", "aberta")
+      .not("fecha_em", "is", null)
+      .order("fecha_em")
+      .limit(1)
+      .maybeSingle();
+    const fecha = aberta?.fecha_em ? new Date(aberta.fecha_em).getTime() : null;
+    if (fecha !== null && fecha > agora && fecha - agora <= 3 * HORA) return "mercado fecha em menos de 3 horas";
+  }
+
+  if (desde >= 15 * MINUTO) {
+    const { count } = await db
+      .from("partidas")
+      .select("id", { count: "exact", head: true })
+      .eq("campeonato_id", camp.id)
+      .gte("data_hora", new Date(agora - 3 * HORA).toISOString())
+      .lte("data_hora", new Date(agora).toISOString());
+    if ((count ?? 0) > 0) return "jogo rolando";
+  }
+  return null;
 }
 
 function normalizar(s: string) {

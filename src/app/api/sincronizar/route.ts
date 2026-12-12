@@ -10,7 +10,9 @@ import { comLog, registrarLog, type Registro } from "@/lib/logsAutomacao";
 /**
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
  * Basta uma tarefa a cada 5 minutos (`node scripts/sincronizar.mjs`). Para cada campeonato ativo, em cada chamada:
- *   - calendário e placares (football-data.org, grátis): clubes, jogos, rodadas e o prazo do mercado
+ *   - relógio do mercado (só o banco): abre e fecha as rodadas pelos prazos
+ *   - calendário e placares (football-data.org, grátis) a cada 6 horas; a cada 30 minutos nas 3 horas antes do
+ *     mercado fechar e a cada 15 minutos com jogo rolando
  *   - scouts da rodada em andamento (ESPN grátis; API-Football de reserva no Brasileirão), só quando tem jogo
  *     começando, rolando ou recém-terminado; com jogo rolando grava as parciais e, quando todos terminam, pontua
  *   - elencos da ESPN 1 vez por dia (e na hora, num campeonato novo): atletas novos com preço pela fórmula,
@@ -62,7 +64,9 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   const calendario = await comLog(db, camp.id, "calendario", () => sincronizarCalendario(camp), (r) =>
     "modoTeste" in r
       ? { resultado: "pulada", resumo: "Modo de teste: o calendário real não é usado" }
-      : { resumo: `${r.partidas} jogos e ${r.clubes} clubes conferidos` },
+      : "rapido" in r
+        ? { resultado: "pulada", resumo: "Só o relógio do mercado (calendário completo a cada 6 horas)" }
+        : { resumo: `${r.partidas} jogos e ${r.clubes} clubes conferidos (${r.motivo})` },
   );
   // campeonato de verdade: tudo automático a cada chamada (cada parte só trabalha quando é a hora dela).
   // No modo de teste o relógio é do admin: scouts só se pedidos, e elencos/prováveis ficam com a tela de testes.
