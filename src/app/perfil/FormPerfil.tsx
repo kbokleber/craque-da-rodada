@@ -34,7 +34,8 @@ export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, club
       <div className="cartao space-y-3">
         <label className="block text-sm">
           Seu nome
-          <input name="nome" defaultValue={nome} className="campo mt-1" maxLength={40} required />
+          <input name="nome" defaultValue={nome} className="campo mt-1" maxLength={40} required placeholder="Como seus amigos te conhecem" />
+          <span className="mt-1 block text-xs opacity-60">Aparece ao lado do nome do time no ranking.</span>
         </label>
         <label className="block text-sm">
           Nome do time

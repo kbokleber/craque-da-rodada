@@ -8,6 +8,7 @@ import { BotaoAcao } from "@/components/BotaoAcao";
 import { CamposLiga } from "@/components/CamposLiga";
 import { LinkConvite } from "@/components/LinkConvite";
 import { excluirLiga, gerarNovoConvite, marcarPagamento, removerDaLiga, salvarLiga } from "../../actions";
+import { NomeTime } from "@/components/NomeTime";
 
 export default function AdminLiga({ params }: PageProps<"/admin/ligas/[id]">) {
   return (
@@ -69,7 +70,7 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
           {membros.map((m) => (
             <li key={m.usuario_id} className="space-y-2 py-3">
               <div>
-                <div className="font-semibold">{m.perfis?.nome_time || m.perfis?.nome || "—"}</div>
+                <div className="font-semibold"><NomeTime time={m.perfis?.nome_time} dono={m.perfis?.nome} /></div>
                 <div className="text-xs opacity-70">{m.perfis?.email}</div>
                 {cobra && (
                   <div className={`text-xs ${m.inscricao_paga ? "text-verde" : "text-red-400"}`}>
