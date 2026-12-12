@@ -85,8 +85,8 @@ export function AvatarAtleta({
   clube?: { cor?: string | null; escudo_url?: string | null } | null;
   tamanho?: number;
 }) {
-  // técnico não tem foto: fica com a silhueta
-  const foto = atleta.posicao === "TEC" ? null : (atleta.foto_url ?? fotoEspn(atleta.espn_id));
+  // técnico só tem a foto gravada (Fantasy Premier League ou API-Football); sem ela, fica com a silhueta
+  const foto = atleta.foto_url ?? (atleta.posicao === "TEC" ? null : fotoEspn(atleta.espn_id));
   return (
     <Avatar
       foto={foto}

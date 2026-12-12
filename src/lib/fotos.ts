@@ -42,12 +42,14 @@ async function existe(url: string) {
 
 // ------------------------------------------------------------------ fontes por campeonato
 
+type RespFpl = {
+  teams: { id: number; name: string; short_name: string }[];
+  elements: { code: number; first_name: string; second_name: string; web_name: string; team: number; element_type: number }[];
+};
+const bootstrapFpl = () => json<RespFpl>("https://fantasy.premierleague.com/api/bootstrap-static/");
+
 async function fonteFantasyPremier(): Promise<AtletaFonte[]> {
-  type Resp = {
-    teams: { id: number; name: string; short_name: string }[];
-    elements: { code: number; first_name: string; second_name: string; web_name: string; team: number; element_type: number }[];
-  };
-  const r = await json<Resp>("https://fantasy.premierleague.com/api/bootstrap-static/");
+  const r = await bootstrapFpl();
   const times = new Map(r.teams.map((t) => [t.id, t]));
   // o endereço das fotos mudou entre temporadas: usa o que responder
   const formatos = [
@@ -303,7 +305,15 @@ export async function atualizarFotos(campeonatoId: number, forcar = false) {
   await db.from("campeonatos").update({ ultima_atualizacao_fotos: quando }).eq("id", camp.id);
 
   const comFoto = jogadores.filter((j) => novas.get(j.id) ?? j.foto_url).length;
+  // técnicos: a ESPN não informa, então o elenco cria "Técnico do Clube" e aqui ele ganha o nome de verdade
+  let tecnicos: Awaited<ReturnType<typeof nomearTecnicos>> | { erro: string };
+  try {
+    tecnicos = await nomearTecnicos(db, camp);
+  } catch (e) {
+    tecnicos = { erro: (e as Error).message };
+  }
   return {
+    tecnicos,
     atletas: jogadores.length,
     comFoto,
     daFonte,
@@ -321,8 +331,159 @@ export function resumoFotos(r: Awaited<ReturnType<typeof atualizarFotos>>) {
     r.daApiFootball ? `${r.daApiFootball} novas pela API-Football` : null,
     `${r.daEspn} novas pela ESPN`,
   ].filter(Boolean);
-  return `${r.comFoto} de ${r.atletas} atletas com foto (${partes.join(", ")})` + (r.erroFonte ? `; falhou ${r.erroFonte}` : "");
+  const t = r.tecnicos;
+  const tec =
+    "erro" in t
+      ? `; técnicos: falhou ${t.erro}`
+      : `; técnicos: ${t.comNome} de ${t.total} com nome` +
+        (t.nomeados ? ` (${t.nomeados} atualizados)` : "") +
+        (t.erros.length ? `, falhou ${t.erros.slice(0, 3).join("; ")}` : "");
+  return `${r.comFoto} de ${r.atletas} atletas com foto (${partes.join(", ")})` + (r.erroFonte ? `; falhou ${r.erroFonte}` : "") + tec;
 }
+
+// ------------------------------------------------------------------ técnicos
+
+/** Nome provisório que o elenco da ESPN dá ao técnico ("Técnico do Flamengo"). */
+export const nomeProvisorioTecnico = (nome: string) => /^t[ée]cnico d[oae]s? /i.test(nome.trim());
+
+type TecnicoFonte = { nome: string; foto: string | null };
+
+/** Técnicos da Premier League pela Fantasy Premier League (element_type 5), com a foto quando existe. */
+async function tecnicosFantasyPremier(clubes: { id: number; nome: string; sigla: string }[]) {
+  const r = await bootstrapFpl();
+  const saida = new Map<number, TecnicoFonte>();
+  for (const e of r.elements.filter((x) => x.element_type === 5)) {
+    const t = r.teams.find((x) => x.id === e.team);
+    if (!t) continue;
+    let melhor: (typeof clubes)[number] | undefined;
+    let nota = 1;
+    for (const c of clubes) {
+      const n = notaClube(c, { nome: t.name, sigla: t.short_name });
+      if (n > nota) [melhor, nota] = [c, n];
+    }
+    if (!melhor || saida.has(melhor.id)) continue;
+    const foto = `https://resources.premierleague.com/premierleague25/photos/players/110x140/${e.code}.png`;
+    const nome = `${e.first_name} ${e.second_name}`.trim() || e.web_name;
+    saida.set(melhor.id, { nome, foto: (await existe(foto)) ? foto : null });
+  }
+  return saida;
+}
+
+type CoachAf = {
+  name?: string | null;
+  firstname?: string | null;
+  lastname?: string | null;
+  photo?: string | null;
+  career?: { team: { id: number }; start?: string | null; end?: string | null }[];
+};
+
+/** Técnico atual de um clube na API-Football (1 consulta): quem tem passagem em aberto no clube. */
+async function tecnicoApiFootball(db: SupabaseClient, afId: number): Promise<TecnicoFonte | null> {
+  const lista = await chamarAf<CoachAf[]>(db, "/coachs", { team: afId });
+  const atuais = lista
+    .map((c) => ({ c, passagem: (c.career ?? []).find((p) => p.team?.id === afId && !p.end) }))
+    .filter((x) => x.passagem)
+    .sort((a, b) => String(b.passagem!.start ?? "").localeCompare(String(a.passagem!.start ?? "")));
+  const c = atuais[0]?.c;
+  if (!c) return null;
+  const nome = c.name?.trim() || [c.firstname, c.lastname].filter(Boolean).join(" ");
+  return nome ? { nome, foto: c.photo ?? null } : null;
+}
+
+type TecnicoNosso = {
+  id: number;
+  nome: string;
+  foto_url: string | null;
+  foto_verificada_em: string | null;
+  clube_id: number;
+  clubes: ClubeDb;
+};
+
+/**
+ * Dá o nome de verdade aos técnicos (a ESPN não informa técnico). Premier League: Fantasy Premier League (grátis,
+ * toda vez). Os outros (e quem a Fantasy não trouxer): API-Football, 1 consulta por clube, só para técnico ainda sem
+ * nome ou conferido há mais de uma semana (para pegar troca de técnico). O registro do técnico é o mesmo: só mudam
+ * o nome e a foto, então escalações e pontos continuam valendo.
+ */
+export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
+  const { data, error } = await db
+    .from("jogadores")
+    .select("id, nome, foto_url, foto_verificada_em, clube_id, clubes!inner(id, nome, sigla, af_id)")
+    .eq("campeonato_id", camp.id)
+    .eq("ativo", true)
+    .eq("posicao", "TEC")
+    .returns<TecnicoNosso[]>();
+  if (error) throw new Error(error.message);
+  const tecnicos = data ?? [];
+  const achados = new Map<number, TecnicoFonte>();
+  const erros: string[] = [];
+  const conferidos = new Set<number>();
+
+  if (camp.espn_liga === "eng.1") {
+    try {
+      for (const [clubeId, t] of await tecnicosFantasyPremier(tecnicos.map((t) => t.clubes))) achados.set(clubeId, t);
+    } catch (e) {
+      erros.push(`Fantasy Premier League: ${(e as Error).message}`);
+    }
+  }
+
+  const SEMANA = 7 * 24 * 3600_000;
+  const pendentes = tecnicos.filter(
+    (t) =>
+      !achados.has(t.clube_id) &&
+      (nomeProvisorioTecnico(t.nome) || !t.foto_verificada_em || Date.now() - new Date(t.foto_verificada_em).getTime() > SEMANA),
+  );
+  if (pendentes.length && process.env.API_FOOTBALL_KEY && LIGA_AF[camp.espn_liga]) {
+    const errosAf: string[] = [];
+    const acabou = await idsAf(
+      db,
+      camp,
+      pendentes.map((t) => t.clubes),
+      errosAf,
+    );
+    erros.push(...errosAf.map((e) => `API-Football: ${e}`));
+    if (!acabou) {
+      for (const t of pendentes) {
+        if (!t.clubes.af_id) continue;
+        try {
+          const achado = await tecnicoApiFootball(db, t.clubes.af_id);
+          conferidos.add(t.id);
+          if (achado) achados.set(t.clube_id, achado);
+        } catch (e) {
+          erros.push(`API-Football ${t.clubes.nome}: ${(e as Error).message}`);
+          if (esgotou(e)) break;
+        }
+      }
+    }
+  }
+
+  const quando = new Date().toISOString();
+  let nomeados = 0;
+  for (const t of tecnicos) {
+    const achado = achados.get(t.clube_id);
+    if (!achado) {
+      // conferido e sem técnico na fonte: só confere de novo daqui a uma semana
+      if (conferidos.has(t.id)) await db.from("jogadores").update({ foto_verificada_em: quando }).eq("id", t.id);
+      continue;
+    }
+    const mudou = achado.nome !== t.nome;
+    const foto = achado.foto ?? (mudou ? null : t.foto_url);
+    const { error: e } = await db.from("jogadores").update({ nome: achado.nome, foto_url: foto, foto_verificada_em: quando }).eq("id", t.id);
+    if (e) {
+      erros.push(`${t.clubes.nome}: ${e.message}`);
+    } else {
+      if (mudou) nomeados++;
+      t.nome = achado.nome;
+    }
+  }
+  return {
+    total: tecnicos.length,
+    comNome: tecnicos.filter((t) => !nomeProvisorioTecnico(t.nome)).length,
+    nomeados,
+    erros,
+  };
+}
+
 
 // ------------------------------------------------------------------ cópia no nosso Storage
 
