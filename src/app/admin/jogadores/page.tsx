@@ -22,11 +22,17 @@ export default function AdminJogadores({ searchParams }: PageProps<"/admin/jogad
 }
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/jogadores">["searchParams"] }) {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp, campeonato } = await exigirAdmin();
   const sp = await searchParams;
   const clubeSel = typeof sp.clube === "string" ? Number(sp.clube) : null;
 
-  const { data: clubes } = await supabase.from("clubes").select("id, nome, sigla, cor").eq("ativo", true).order("nome").returns<Clube[]>();
+  const { data: clubes } = await supabase
+    .from("clubes")
+    .select("id, nome, sigla, cor")
+    .eq("campeonato_id", camp)
+    .eq("ativo", true)
+    .order("nome")
+    .returns<Clube[]>();
   const { data: jogadores } = clubeSel
     ? await supabase
         .from("jogadores")
@@ -40,7 +46,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
   return (
     <div className="space-y-6">
       <section className="cartao">
-        <h2 className="mb-1 font-bold">Importar elencos da API</h2>
+        <h2 className="mb-1 font-bold">Importar elencos da API · {campeonato?.nome}</h2>
         <p className="mb-3 text-xs opacity-70">
           Busca os elencos atuais dos 20 clubes na ESPN (grátis). Laterais são reconhecidos pelo último jogo de cada time.
           A ESPN não informa técnico: cada clube ganha um &quot;Técnico do clube&quot;, que pontua pelo resultado. Pode rodar

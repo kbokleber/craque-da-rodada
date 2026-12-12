@@ -1,7 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Campeonato } from "@/lib/campeonato";
 
-// football-data.org (plano gratuito inclui o Brasileirão Série A, código BSA)
+// football-data.org: o plano gratuito inclui o Brasileirão (BSA), Premier League (PL), La Liga (PD), Serie A (SA),
+// Bundesliga (BL1), Ligue 1 (FL1), Eredivisie (DED), Primeira Liga (PPL), Championship (ELC) e Champions (CL)
 const API = "https://api.football-data.org/v4";
 
 type TimeApi = { id: number; name: string; shortName?: string; tla?: string; crest?: string };
@@ -18,10 +20,11 @@ export type PartidaApi = {
 type Db = ReturnType<typeof createAdminClient>;
 
 /** Busca todos os jogos da temporada no football-data.org (1 consulta). */
-export async function buscarJogosTemporada(temporada: number) {
+export async function buscarJogosTemporada(camp: Pick<Campeonato, "fd_codigo">, temporada: number) {
   const token = process.env.FOOTBALL_DATA_TOKEN;
   if (!token) throw new Error("Falta configurar FOOTBALL_DATA_TOKEN.");
-  const resp = await fetch(`${API}/competitions/BSA/matches?season=${temporada}`, {
+  // temporada europeia: o football-data usa o ano em que ela começa (2026 = 2026/27), igual ao nosso
+  const resp = await fetch(`${API}/competitions/${camp.fd_codigo}/matches?season=${temporada}`, {
     headers: { "X-Auth-Token": token },
     cache: "no-store",
   });
@@ -31,13 +34,13 @@ export async function buscarJogosTemporada(temporada: number) {
 }
 
 /** Cria ou atualiza os clubes dos jogos. Devolve o mapa id do football-data → id do clube. */
-export async function salvarClubes(db: Db, partidas: PartidaApi[]) {
+export async function salvarClubes(db: Db, campeonatoId: number, partidas: PartidaApi[]) {
   const times = new Map<number, TimeApi>();
   for (const m of partidas) {
     times.set(m.homeTeam.id, m.homeTeam);
     times.set(m.awayTeam.id, m.awayTeam);
   }
-  const { data: existentes } = await db.from("clubes").select("id, nome, externo_id");
+  const { data: existentes } = await db.from("clubes").select("id, nome, sigla, externo_id").eq("campeonato_id", campeonatoId);
   const porExterno = new Map<number, number>(
     (existentes ?? []).filter((c) => c.externo_id).map((c) => [c.externo_id as number, c.id as number]),
   );
@@ -45,7 +48,8 @@ export async function salvarClubes(db: Db, partidas: PartidaApi[]) {
 
   for (const t of times.values()) {
     const nome = t.shortName || t.name;
-    const sigla = (t.tla || nome.slice(0, 3)).toUpperCase();
+    let sigla = (t.tla || nome.slice(0, 3)).toUpperCase();
+    if ((existentes ?? []).some((c) => c.sigla === sigla)) sigla = `${sigla}${t.id % 100}`;
     const id = porExterno.get(t.id) ?? porNome.get(normalizar(nome)) ?? porNome.get(normalizar(t.name));
     if (id) {
       await db.from("clubes").update({ externo_id: t.id, escudo_url: t.crest ?? null }).eq("id", id);
@@ -53,7 +57,7 @@ export async function salvarClubes(db: Db, partidas: PartidaApi[]) {
     } else {
       const { data } = await db
         .from("clubes")
-        .insert({ nome, sigla, externo_id: t.id, escudo_url: t.crest ?? null })
+        .insert({ campeonato_id: campeonatoId, nome, sigla, externo_id: t.id, escudo_url: t.crest ?? null })
         .select("id")
         .single();
       if (data) porExterno.set(t.id, data.id);
@@ -62,21 +66,21 @@ export async function salvarClubes(db: Db, partidas: PartidaApi[]) {
   return { porExterno, clubes: times.size };
 }
 
-/** Busca jogos do Brasileirão e atualiza clubes, partidas, rodadas e prazos. */
-export async function sincronizarCalendario() {
+/** Busca os jogos de um campeonato e atualiza clubes, partidas, rodadas e prazos. */
+export async function sincronizarCalendario(camp: Campeonato) {
   const db = createAdminClient();
-  const { data: config } = await db.from("configuracao").select("temporada, modo_teste").eq("id", 1).single();
   // no modo de teste o relógio é do admin: o calendário real não mexe em nada
-  if (config?.modo_teste) return { partidas: 0, clubes: 0, modoTeste: true };
-  const temporada = config?.temporada ?? new Date().getFullYear();
+  if (camp.modo_teste) return { partidas: 0, clubes: 0, modoTeste: true };
+  const temporada = camp.temporada ?? new Date().getFullYear();
 
-  const partidas = await buscarJogosTemporada(temporada);
-  const { porExterno, clubes } = await salvarClubes(db, partidas);
+  const partidas = await buscarJogosTemporada(camp, temporada);
+  const { porExterno, clubes } = await salvarClubes(db, camp.id, partidas);
 
   // 2) partidas
   const { error } = await db.from("partidas").upsert(
     partidas.map((m) => ({
       id: m.id,
+      campeonato_id: camp.id,
       rodada: m.matchday,
       mandante_id: porExterno.get(m.homeTeam.id),
       visitante_id: porExterno.get(m.awayTeam.id),
@@ -93,14 +97,19 @@ export async function sincronizarCalendario() {
     ...new Set(partidas.flatMap((m) => [porExterno.get(m.homeTeam.id), porExterno.get(m.awayTeam.id)]).filter((id): id is number => !!id)),
   ];
   if (naTemporada.length >= 10) {
-    await db.from("clubes").update({ ativo: false }).eq("teste", false).not("id", "in", `(${naTemporada.join(",")})`);
+    await db
+      .from("clubes")
+      .update({ ativo: false })
+      .eq("campeonato_id", camp.id)
+      .eq("teste", false)
+      .not("id", "in", `(${naTemporada.join(",")})`);
     await db.from("clubes").update({ ativo: true }).in("id", naTemporada);
   }
 
   // 3) rodadas e prazos
-  await db.rpc("recalcular_prazos");
-  await db.rpc("atualizar_rodadas");
-  await db.from("configuracao").update({ ultima_sincronizacao: new Date().toISOString() }).eq("id", 1);
+  await db.rpc("recalcular_prazos", { p_campeonato: camp.id });
+  await db.rpc("atualizar_rodadas", { p_campeonato: camp.id });
+  await db.from("campeonatos").update({ ultima_sincronizacao: new Date().toISOString() }).eq("id", camp.id);
 
   return { partidas: partidas.length, clubes };
 }

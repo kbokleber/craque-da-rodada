@@ -23,7 +23,7 @@ export default function ParciaisPage() {
 type Pessoa = { id: string; nome: string; nome_time: string; camisa: TipoCamisa };
 
 async function Conteudo() {
-  const { supabase, perfil, ligas } = await exigirMembro();
+  const { supabase, perfil, ligas, camp } = await exigirMembro();
 
   if (!perfil.pro) {
     return (
@@ -47,6 +47,7 @@ async function Conteudo() {
     supabase
       .from("rodadas")
       .select("numero, status")
+      .eq("campeonato_id", camp)
       .in("status", ["fechada", "pontuada"])
       .order("numero", { ascending: false })
       .limit(1)
@@ -79,9 +80,15 @@ async function Conteudo() {
       supabase
         .from("escalacoes")
         .select("usuario_id, pontos, capitao_id, escalacao_jogadores(jogador_id, reserva, luxo, entrou)")
+        .eq("campeonato_id", camp)
         .eq("rodada", rodada.numero)
         .in("usuario_id", comparar),
-      supabase.from("scouts").select("jogador_id, pontos, variacao").eq("rodada", rodada.numero).limit(2000),
+      supabase
+        .from("scouts")
+        .select("jogador_id, pontos, variacao")
+        .eq("campeonato_id", camp)
+        .eq("rodada", rodada.numero)
+        .limit(2000),
     ]);
     const lista = (escalacoes ?? []) as unknown as {
       usuario_id: string;

@@ -26,13 +26,14 @@ type Regra = { sigla: string; descricao: string; pontos: number };
 type Ordem = "maior" | "menor" | "nome";
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/atletas">["searchParams"] }) {
-  const { supabase } = await exigirMembro();
+  const { supabase, camp } = await exigirMembro();
   const sp = await searchParams;
   const texto = (v: unknown) => (typeof v === "string" ? v : undefined);
 
   const { data: rodadas } = await supabase
     .from("rodadas")
     .select("numero, status")
+    .eq("campeonato_id", camp)
     .in("status", ["fechada", "pontuada"])
     .order("numero", { ascending: false });
   if (!rodadas?.length) {
@@ -58,9 +59,14 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/atletas">[
     )}`;
 
   const [{ data: scoutsData }, { data: regrasData }, { data: clubesData }] = await Promise.all([
-    supabase.from("scouts").select("jogador_id, valores, pontos, variacao").eq("rodada", rodada.numero).limit(2000),
+    supabase
+      .from("scouts")
+      .select("jogador_id, valores, pontos, variacao")
+      .eq("campeonato_id", camp)
+      .eq("rodada", rodada.numero)
+      .limit(2000),
     supabase.from("regras_pontuacao").select("sigla, descricao, pontos"),
-    supabase.from("clubes").select("id, sigla, nome").eq("ativo", true).order("nome"),
+    supabase.from("clubes").select("id, sigla, nome").eq("campeonato_id", camp).eq("ativo", true).order("nome"),
   ]);
   const scouts = (scoutsData ?? []) as Scout[];
   const regras = new Map(((regrasData ?? []) as Regra[]).map((r) => [r.sigla, r]));

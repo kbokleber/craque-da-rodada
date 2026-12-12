@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Posicao } from "@/lib/futebol";
+import { CAMPEONATO_PADRAO, lerCampeonato, temporadaEfetiva } from "@/lib/campeonato";
 
 // API-Football (api-sports.io). Plano gratuito: 100 requisições por dia.
 // Cada chamada passa por reservar_requisicoes() no banco, que respeita o limite diário configurado.
@@ -75,8 +76,9 @@ async function contexto() {
   // select("*") para não quebrar se alguma coluna nova ainda não foi criada no banco
   const { data: config, error } = await db.from("configuracao").select("*").eq("id", 1).single();
   if (error || !config) throw new ErroApi(`Não consegui ler a configuração do jogo: ${error?.message ?? "vazia"}`);
-  // no modo de teste pode-se reprisar outra temporada (o plano grátis só libera temporadas antigas)
-  const temporada = (config.modo_teste && config.temporada_teste) || config.temporada || new Date().getFullYear();
+  // só cobre o Brasileirão (campeonato 1). No modo de teste pode-se reprisar outra temporada
+  // (o plano grátis só libera temporadas antigas)
+  const temporada = temporadaEfetiva(await lerCampeonato(db, CAMPEONATO_PADRAO));
   return {
     db,
     temporada: Number(temporada),
@@ -87,7 +89,7 @@ async function contexto() {
 
 /** Liga os times da API aos nossos clubes (pelo id já salvo ou pelo nome). Cria o clube se não achar. */
 export async function mapearClubes(db: SupabaseClient, times: Time[]) {
-  const { data: clubes } = await db.from("clubes").select("id, nome, sigla, af_id");
+  const { data: clubes } = await db.from("clubes").select("id, nome, sigla, af_id").eq("campeonato_id", CAMPEONATO_PADRAO);
   const lista = clubes ?? [];
   const mapa = new Map<number, number>();
 
@@ -101,7 +103,7 @@ export async function mapearClubes(db: SupabaseClient, times: Time[]) {
       const sigla = t.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
       const { data } = await db
         .from("clubes")
-        .insert({ nome: t.name, sigla: lista.some((c) => c.sigla === sigla) ? `${sigla}${t.id % 100}` : sigla, af_id: t.id, escudo_url: t.logo })
+        .insert({ campeonato_id: CAMPEONATO_PADRAO, nome: t.name, sigla: lista.some((c) => c.sigla === sigla) ? `${sigla}${t.id % 100}` : sigla, af_id: t.id, escudo_url: t.logo })
         .select("id, nome, sigla, af_id")
         .single();
       if (!data) continue;
@@ -144,7 +146,7 @@ export async function buscarScoutsRodada(rodada: number) {
     detalhes.flatMap((j) => [j.teams.home, j.teams.away]),
   );
 
-  const { data: existentes } = await db.from("jogadores").select("id, af_id, posicao").not("af_id", "is", null);
+  const { data: existentes } = await db.from("jogadores").select("id, af_id, posicao").eq("campeonato_id", CAMPEONATO_PADRAO).not("af_id", "is", null);
   const jogadorPorAf = new Map((existentes ?? []).map((j) => [j.af_id as number, j]));
 
   const linhas: { rodada: number; jogador_id: number; api: Record<string, number> }[] = [];
@@ -247,7 +249,7 @@ export async function importarElencos() {
     times.map((t) => t.team),
   );
 
-  const { data: jaImportados } = await db.from("jogadores").select("clube_id").not("af_id", "is", null);
+  const { data: jaImportados } = await db.from("jogadores").select("clube_id").eq("campeonato_id", CAMPEONATO_PADRAO).not("af_id", "is", null);
   const comElenco = new Set((jaImportados ?? []).map((j) => j.clube_id));
 
   let clubes = 0;

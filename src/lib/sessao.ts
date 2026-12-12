@@ -1,16 +1,23 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { Configuracao } from "@/lib/dados";
 import type { Perfil, Rodada } from "@/lib/futebol";
 import { garantirAdminInicial } from "@/lib/adminInicial";
+import { CAMPEONATO_PADRAO, COOKIE_CAMPEONATO, type Campeonato } from "@/lib/campeonato";
 
 type SessaoBanco = {
   perfil: Perfil | null;
   config: Configuracao | null;
   membro: boolean;
   rodada: Rodada | null;
+  /** ligas do campeonato atual */
   ligas: { id: number; nome: string }[];
+  /** campeonato que a pessoa está vendo (o escolhido, ou o primeiro dela) */
+  campeonato: Campeonato | null;
+  /** campeonatos das ligas dela (todos, se admin) */
+  campeonatos: { id: number; nome: string }[];
 };
 
 /**
@@ -25,7 +32,8 @@ export const carregarSessao = cache(async () => {
   if (!sub) return { supabase, user: null, dados: null };
   const user = { id: sub, email: claims.claims.email as string | undefined };
 
-  const buscar = async () => (await supabase.rpc("sessao_atual")).data as SessaoBanco | null;
+  const escolhido = Number((await cookies()).get(COOKIE_CAMPEONATO)?.value) || null;
+  const buscar = async () => (await supabase.rpc("sessao_atual", { p_campeonato: escolhido })).data as SessaoBanco | null;
   let dados = await buscar();
   // admin definido em ADMIN_EMAILS entra mesmo sem convite
   if ((!dados?.perfil || !dados.perfil.is_admin) && (await garantirAdminInicial(user))) dados = await buscar();
@@ -44,7 +52,19 @@ export async function exigirCadastrado({ permitirSemTime = false } = {}) {
   // liberado = admin ou inscrição liberada em pelo menos uma liga
   const liberado = perfil.is_admin || dados.membro === true;
 
-  return { supabase, user, perfil, config: dados.config, liberado, rodada: dados.rodada, ligas: dados.ligas };
+  return {
+    supabase,
+    user,
+    perfil,
+    config: dados.config,
+    liberado,
+    rodada: dados.rodada,
+    ligas: dados.ligas ?? [],
+    campeonato: dados.campeonato,
+    campeonatos: dados.campeonatos ?? [],
+    /** id do campeonato atual (cai no Brasileirão se ainda não houver nenhum) */
+    camp: dados.campeonato?.id ?? CAMPEONATO_PADRAO,
+  };
 }
 
 /** Membro liberado pelo admin. Quem está pendente vai para a tela de pagamento. */

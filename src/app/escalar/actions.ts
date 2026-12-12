@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { exigirMembro } from "@/lib/sessao";
 
 export async function salvarEscalacao(
   formacao: string,
@@ -10,13 +10,15 @@ export async function salvarEscalacao(
   reservas: number[],
   luxo: number | null,
 ) {
-  const supabase = await createClient();
+  // o campeonato vem da sessão (o que a pessoa está vendo), não da tela
+  const { supabase, camp } = await exigirMembro();
   const { error } = await supabase.rpc("salvar_escalacao", {
     p_formacao: formacao,
     p_jogadores: jogadores,
     p_capitao: capitao,
     p_reservas: reservas,
     p_luxo: luxo,
+    p_campeonato: camp,
   });
   if (error) return { ok: false, mensagem: error.message };
   revalidatePath("/");

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { titularesDaRodadaEspn } from "@/lib/espn";
+import { lerCampeonato, type Campeonato } from "@/lib/campeonato";
 
 // Prováveis da próxima rodada, tudo grátis e automático:
 //   1. suspenso: pelos cartões que já importamos da ESPN (vermelho na rodada anterior ou 3º amarelo)
@@ -42,10 +43,11 @@ async function todas<T>(pagina: (de: number, ate: number) => PromiseLike<{ data:
 }
 
 /** Rodada aberta (mercado aberto) ou, se não houver, a próxima planejada. */
-async function proximaRodada(db: SupabaseClient) {
+async function proximaRodada(db: SupabaseClient, campeonatoId: number) {
   const { data } = await db
     .from("rodadas")
     .select("numero, status")
+    .eq("campeonato_id", campeonatoId)
     .in("status", ["aberta", "planejada"])
     .order("numero")
     .limit(1)
@@ -54,9 +56,9 @@ async function proximaRodada(db: SupabaseClient) {
 }
 
 /** Suspensos pelos cartões: vermelho na rodada anterior, ou o amarelo da rodada anterior fechou um ciclo de 3. */
-async function suspensos(db: SupabaseClient, rodada: number) {
+async function suspensos(db: SupabaseClient, campeonatoId: number, rodada: number) {
   const data = await todas<{ jogador_id: number; rodada: number; valores: Record<string, number> | null }>((de, ate) =>
-    db.from("scouts").select("jogador_id, rodada, valores").lt("rodada", rodada).order("rodada").order("jogador_id").range(de, ate),
+    db.from("scouts").select("jogador_id, rodada, valores").eq("campeonato_id", campeonatoId).lt("rodada", rodada).order("rodada").order("jogador_id").range(de, ate),
   );
   const porJogador = new Map<number, { amarelos: number; ultimaCa: number; vermelho: boolean }>();
   for (const s of data ?? []) {
@@ -79,11 +81,12 @@ async function suspensos(db: SupabaseClient, rodada: number) {
 }
 
 /** Quem começou jogando no último jogo de cada clube (gravado na importação da ESPN). */
-async function titularesDoUltimoJogo(db: SupabaseClient, rodada: number, jogadores: JogadorDb[]) {
+async function titularesDoUltimoJogo(db: SupabaseClient, campeonatoId: number, rodada: number, jogadores: JogadorDb[]) {
   const data = await todas<{ jogador_id: number; rodada: number; titular: boolean | null }>((de, ate) =>
     db
       .from("scouts")
       .select("jogador_id, rodada, titular")
+      .eq("campeonato_id", campeonatoId)
       .lt("rodada", rodada)
       .not("titular", "is", null)
       .order("rodada")
@@ -104,15 +107,16 @@ async function titularesDoUltimoJogo(db: SupabaseClient, rodada: number, jogador
 }
 
 /** Pergunta ao Gemini, com pesquisa Google, a provável escalação de um clube. */
-async function perguntarIa(clube: Clube, rodada: number, elenco: JogadorDb[]) {
+async function perguntarIa(camp: Campeonato, clube: Clube, rodada: number, elenco: JogadorDb[]) {
   const chaveApi = process.env.GEMINI_API_KEY;
   if (!chaveApi) throw new Error("Falta configurar GEMINI_API_KEY (grátis em aistudio.google.com).");
   const modelo = process.env.GEMINI_MODEL || MODELO_PADRAO;
   const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   const nomes = elenco.filter((j) => j.posicao !== "TEC").map((j) => j.nome);
 
-  const pergunta = `Hoje é ${hoje}. Pesquise na internet notícias recentes (últimos 4 dias; ge.globo, UOL, Lance, ESPN, sites do clube)
-sobre a provável escalação do ${clube.nome} para o próximo jogo do Campeonato Brasileiro (rodada ${rodada}).
+  const fontes = camp.pais === "Brasil" ? "ge.globo, UOL, Lance, ESPN, sites do clube" : "imprensa esportiva local, ESPN, BBC Sport, sites do clube";
+  const pergunta = `Hoje é ${hoje}. Pesquise na internet notícias recentes (últimos 4 dias; ${fontes})
+sobre a provável escalação do ${clube.nome} para o próximo jogo do campeonato ${camp.nome} (${camp.pais}, rodada ${rodada}).
 Elenco cadastrado: ${nomes.join(", ")}.
 Responda SOMENTE com um JSON, sem texto antes ou depois, no formato:
 {"encontrou": true, "jogadores": [{"nome": "nome como está no elenco", "status": "provavel" | "duvida" | "fora", "motivo": "frase curta"}]}
@@ -164,15 +168,22 @@ function acharNoElenco(elenco: JogadorDb[], nome: string) {
  * Atualiza a situação de todos os jogadores ativos para a próxima rodada.
  * Custa 1 pedido ao Gemini por clube (20 por vez).
  */
-export async function atualizarProvaveis() {
+export async function atualizarProvaveis(campeonatoId: number) {
   const db = createAdminClient();
-  const rodada = await proximaRodada(db);
+  const camp = await lerCampeonato(db, campeonatoId);
+  const rodada = await proximaRodada(db, campeonatoId);
   if (!rodada) return { rodada: null, clubesComNoticia: 0, suspensos: 0, provaveis: 0, duvidas: 0, fora: 0, avisos: [] as string[] };
 
   const [{ data: clubes }, lista] = await Promise.all([
-    db.from("clubes").select("id, nome").eq("ativo", true),
+    db.from("clubes").select("id, nome").eq("ativo", true).eq("campeonato_id", campeonatoId),
     todas<JogadorDb>((de, ate) =>
-      db.from("jogadores").select("id, nome, clube_id, posicao").eq("ativo", true).order("id").range(de, ate),
+      db
+        .from("jogadores")
+        .select("id, nome, clube_id, posicao")
+        .eq("campeonato_id", campeonatoId)
+        .eq("ativo", true)
+        .order("id")
+        .range(de, ate),
     ),
   ]);
 
@@ -180,11 +191,10 @@ export async function atualizarProvaveis() {
   const avisos: string[] = [];
   let clubesComNoticia = 0;
 
-  const { data: config } = await db.from("configuracao").select("modo_teste").eq("id", 1).single();
-  const reprise = Boolean(config?.modo_teste);
+  const reprise = camp.modo_teste;
   if (reprise) {
     try {
-      const r = await titularesDaRodadaEspn(rodada);
+      const r = await titularesDaRodadaEspn(campeonatoId, rodada);
       for (const id of r.titulares) situacao.set(id, { status: "provavel", motivo: "Titular no jogo real desta rodada" });
       if (r.jogos === 0) avisos.push("Reprise: a ESPN não tem os jogos reais desta rodada.");
     } catch (e) {
@@ -198,7 +208,7 @@ export async function atualizarProvaveis() {
     if (iaParou) break;
     const elenco = lista.filter((j) => j.clube_id === clube.id);
     try {
-      const achados = await perguntarIa(clube, rodada, elenco);
+      const achados = await perguntarIa(camp, clube, rodada, elenco);
       if (achados.length) clubesComNoticia++;
       for (const a of achados) {
         const j = acharNoElenco(elenco, a.nome);
@@ -213,14 +223,14 @@ export async function atualizarProvaveis() {
 
   // clube sem notícia: titular do último jogo é provável
   const comNoticia = new Set([...situacao.keys()].map((id) => lista.find((j) => j.id === id)?.clube_id));
-  for (const id of await titularesDoUltimoJogo(db, rodada, lista)) {
+  for (const id of await titularesDoUltimoJogo(db, campeonatoId, rodada, lista)) {
     const j = lista.find((x) => x.id === id);
     if (j && !comNoticia.has(j.clube_id) && !situacao.has(id))
       situacao.set(id, { status: "provavel", motivo: "Titular no último jogo" });
   }
 
   // suspensão pelos cartões vale mais que qualquer notícia
-  const susp = await suspensos(db, rodada);
+  const susp = await suspensos(db, campeonatoId, rodada);
   for (const [id, s] of susp) situacao.set(id, s);
 
   // grava só as colunas de situação (nada de nome ou clube: a busca na ESPN pode ter juntado duplicados
@@ -229,6 +239,7 @@ export async function atualizarProvaveis() {
   const { error: e0 } = await db
     .from("jogadores")
     .update({ status: null, status_motivo: null, status_em: agora })
+    .eq("campeonato_id", campeonatoId)
     .eq("ativo", true);
   if (e0) throw new Error(e0.message);
   const grupos = new Map<string, { status: StatusJogador; motivo: string | null; ids: number[] }>();
@@ -261,9 +272,13 @@ export async function atualizarProvaveis() {
 }
 
 /** Já atualizou nas últimas `horas`? Evita gastar a cota a cada sincronização. */
-export async function provaveisRecentes(horas: number) {
+export async function provaveisRecentes(campeonatoId: number, horas: number) {
   const db = createAdminClient();
   const desde = new Date(Date.now() - horas * 3600_000).toISOString();
-  const { count } = await db.from("jogadores").select("id", { count: "exact", head: true }).gte("status_em", desde);
+  const { count } = await db
+    .from("jogadores")
+    .select("id", { count: "exact", head: true })
+    .eq("campeonato_id", campeonatoId)
+    .gte("status_em", desde);
   return (count ?? 0) > 0;
 }

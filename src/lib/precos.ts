@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estatisticasDaTemporadaEspn, type EstatisticaTemporada } from "@/lib/espn";
+import { lerCampeonato, temporadaEfetiva, type Campeonato } from "@/lib/campeonato";
 
 // Preço inicial de cada atleta, como no Cartola: quem rendeu mais na temporada anterior começa mais caro.
 //
@@ -46,11 +47,11 @@ function pontosNaTemporada(e: EstatisticaTemporada, posicao: string, regras: Rec
 }
 
 /** Nota de relevância (1 a 5) da IA para quem não tem histórico no Brasileirão. Um pedido por clube. */
-async function relevanciaIa(clube: string, nomes: string[]) {
+async function relevanciaIa(camp: Campeonato, clube: string, nomes: string[]) {
   const chave = process.env.GEMINI_API_KEY;
   if (!chave || nomes.length === 0) return new Map<string, number>();
   const modelo = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
-  const pergunta = `Jogadores do elenco do ${clube} (futebol brasileiro) sem jogos recentes no Campeonato Brasileiro:
+  const pergunta = `Jogadores do elenco do ${clube} (futebol: ${camp.pais}) sem jogos recentes no campeonato ${camp.nome}:
 ${nomes.join(", ")}.
 Para um fantasy game, dê a cada um uma nota de relevância de 1 a 5 pela carreira (clubes, ligas, seleção, fama):
 5 = astro internacional, 4 = titular de seleção ou de time grande, 3 = jogador experiente de primeira divisão,
@@ -86,30 +87,45 @@ Responda SOMENTE com JSON: {"notas": [{"nome": "nome exatamente como na lista", 
  * (nenhuma rodada pontuada), ou no modo de teste. Técnicos ficam com o preço inicial padrão.
  * Com `somente`, calcula só esses atletas (reforços da janela de transferências), a qualquer momento.
  */
-export async function definirPrecosIniciais(somente?: number[]) {
+export async function definirPrecosIniciais(campeonatoId: number, somente?: number[]) {
   const db = createAdminClient();
   const { data: config } = await db.from("configuracao").select("*").eq("id", 1).single();
-  const modoTeste = Boolean(config?.modo_teste);
-  const temporada = Number((modoTeste && config?.temporada_teste) || config?.temporada || new Date().getFullYear());
+  const camp = await lerCampeonato(db, campeonatoId);
+  const modoTeste = camp.modo_teste;
+  const temporada = temporadaEfetiva(camp);
   const padrao = Number(config?.preco_inicial ?? 5);
 
   const alvo = somente ? new Set(somente) : null;
   // na reprise o cálculo completo roda logo depois da importação: não precisa precificar os novos aqui
   if (alvo && (alvo.size === 0 || modoTeste)) return { temporadaBase: 0, jogadores: 0, comHistorico: 0, pelaIa: 0, menor: 0, mediana: 0, maior: 0, avisos: [] };
   if (!modoTeste && !alvo) {
-    const { count } = await db.from("rodadas").select("numero", { count: "exact", head: true }).eq("status", "pontuada");
+    const { count } = await db
+      .from("rodadas")
+      .select("numero", { count: "exact", head: true })
+      .eq("campeonato_id", camp.id)
+      .eq("status", "pontuada");
     if (count) throw new Error("A temporada já começou: os preços agora mudam pela pontuação de cada rodada.");
   }
 
   const anterior = temporada - 1;
+  // segunda divisão do mesmo país (bra.2, eng.2...), para quem subiu: vale 80%
+  const segunda = camp.espn_liga.replace(/\.1$/, ".2");
   const [serieA, serieB, { data: regrasDb }, { data: jogadores }, { data: clubes }] = await Promise.all([
-    estatisticasDaTemporadaEspn(anterior, "bra.1"),
-    estatisticasDaTemporadaEspn(anterior, "bra.2").catch(() => new Map<number, EstatisticaTemporada>()),
+    estatisticasDaTemporadaEspn(anterior, camp.espn_liga, camp.virada_ano),
+    segunda !== camp.espn_liga
+      ? estatisticasDaTemporadaEspn(anterior, segunda, camp.virada_ano).catch(() => new Map<number, EstatisticaTemporada>())
+      : Promise.resolve(new Map<number, EstatisticaTemporada>()),
     db.from("regras_pontuacao").select("sigla, pontos"),
-    db.from("jogadores").select("id, nome, clube_id, posicao, espn_id").eq("ativo", true).neq("posicao", "TEC").range(0, 4999),
-    db.from("clubes").select("id, nome"),
+    db
+      .from("jogadores")
+      .select("id, nome, clube_id, posicao, espn_id")
+      .eq("campeonato_id", camp.id)
+      .eq("ativo", true)
+      .neq("posicao", "TEC")
+      .range(0, 4999),
+    db.from("clubes").select("id, nome").eq("campeonato_id", camp.id),
   ]);
-  if (serieA.size === 0) throw new Error(`A ESPN não tem os elencos do Brasileirão ${anterior}.`);
+  if (serieA.size === 0) throw new Error(`A ESPN não tem os elencos de ${camp.nome} ${anterior}.`);
   const regras = Object.fromEntries((regrasDb ?? []).map((r) => [r.sigla as string, Number(r.pontos)]));
   const lista = (jogadores ?? []) as JogadorDb[];
 
@@ -156,7 +172,7 @@ export async function definirPrecosIniciais(somente?: number[]) {
   const nomeClube = new Map((clubes ?? []).map((c) => [c.id as number, c.nome as string]));
   for (const [clubeId, js] of semHistorico) {
     try {
-      const notas = await relevanciaIa(nomeClube.get(clubeId) ?? "clube", js.map((j) => j.nome));
+      const notas = await relevanciaIa(camp, nomeClube.get(clubeId) ?? "clube", js.map((j) => j.nome));
       for (const j of js) {
         const nota = notas.get(j.nome);
         if (nota) {

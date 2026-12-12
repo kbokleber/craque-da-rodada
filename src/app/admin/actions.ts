@@ -71,11 +71,19 @@ function dadosLiga(form: FormData) {
   };
 }
 
+/** Campeonato escolhido na criação da liga (não muda depois: os pontos da liga são desse campeonato). */
+function campeonatoDoForm(form: FormData) {
+  const id = num(form.get("campeonato_id"));
+  return Number.isInteger(id) && id > 0 ? id : NaN;
+}
+
 export async function criarLiga(_: Resultado, form: FormData): Promise<Resultado> {
   const { supabase } = await exigirAdmin();
   const dados = dadosLiga(form);
   if (!dados.nome || Number.isNaN(dados.taxa_inscricao)) return erro("Dê um nome e confira a taxa.");
-  const { error } = await supabase.from("ligas").insert(dados);
+  const campeonato_id = campeonatoDoForm(form);
+  if (Number.isNaN(campeonato_id)) return erro("Escolha o campeonato da liga.");
+  const { error } = await supabase.from("ligas").insert({ ...dados, campeonato_id });
   if (error) return erro(error.message);
   revalidatePath("/admin/ligas");
   return ok(`Liga "${dados.nome}" criada. Abra ela abaixo para pegar o link de convite.`);
@@ -163,55 +171,55 @@ export async function removerMembro(usuarioId: string) {
 // ---------------------------------------------------------------- Rodadas
 
 export async function abrirRodada(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const numero = num(form.get("numero"));
   const fecha = String(form.get("fecha_em") ?? "");
   if (!Number.isInteger(numero) || numero < 1 || numero > 38) return erro("Rodada deve ser de 1 a 38.");
   // o campo datetime-local vem sem fuso: tratamos como horário de Brasília
   const fechaEm = fecha ? new Date(`${fecha}:00-03:00`).toISOString() : null;
 
-  const { error } = await supabase.rpc("abrir_rodada", { p_numero: numero, p_fecha_em: fechaEm });
+  const { error } = await supabase.rpc("abrir_rodada", { p_numero: numero, p_fecha_em: fechaEm, p_campeonato: camp });
   if (error) return erro(error.message);
   revalidatePath("/", "layout");
   return ok(`Mercado da rodada ${numero} aberto.`);
 }
 
 export async function fecharRodada(numero: number) {
-  const { supabase } = await exigirAdmin();
-  await supabase.rpc("fechar_rodada", { p_numero: numero });
+  const { supabase, camp } = await exigirAdmin();
+  await supabase.rpc("fechar_rodada", { p_numero: numero, p_campeonato: camp });
   revalidatePath("/", "layout");
 }
 
 /** Quantos jogadores de linha (não técnicos) têm scouts na rodada. */
-async function scoutsDaRodada(supabase: Awaited<ReturnType<typeof exigirAdmin>>["supabase"], numero: number) {
+async function scoutsDaRodada(supabase: Awaited<ReturnType<typeof exigirAdmin>>["supabase"], camp: number, numero: number) {
   const { count } = await supabase
     .from("scouts")
     .select("jogador_id, jogadores!inner(posicao)", { count: "exact", head: true })
+    .eq("campeonato_id", camp)
     .eq("rodada", numero)
     .neq("jogadores.posicao", "TEC");
   return count ?? 0;
 }
 
 export async function pontuarRodada(numero: number): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp, campeonato } = await exigirAdmin();
   // nunca pontua uma rodada sem scouts: tenta buscar na ESPN antes e, se não vier nada, não pontua
-  if ((await scoutsDaRodada(supabase, numero)) === 0) {
+  if ((await scoutsDaRodada(supabase, camp, numero)) === 0) {
     try {
       const { buscarScoutsRodada } = await import("@/lib/fontes");
-      await buscarScoutsRodada(numero);
+      await buscarScoutsRodada(camp, numero);
     } catch (e) {
       console.warn("[pontuar] não consegui buscar os scouts:", (e as Error).message);
     }
-    if ((await scoutsDaRodada(supabase, numero)) === 0) {
-      const { data: cfg } = await supabase.from("configuracao").select("modo_teste").eq("id", 1).single();
+    if ((await scoutsDaRodada(supabase, camp, numero)) === 0) {
       return erro(
-        cfg?.modo_teste
+        campeonato?.modo_teste
           ? `A rodada ${numero} não tem scouts. No modo de teste, use "Simular próxima rodada" na tela de testes: ele revela os placares, busca os scouts reais e pontua.`
           : `A rodada ${numero} ainda não tem scouts. Busque os scouts (ou espere os jogos terminarem) antes de pontuar.`,
       );
     }
   }
-  const { error } = await supabase.rpc("pontuar_rodada", { p_numero: numero });
+  const { error } = await supabase.rpc("pontuar_rodada", { p_numero: numero, p_campeonato: camp });
   if (error) return erro(error.message);
   revalidatePath("/", "layout");
   return ok(`Rodada ${numero} pontuada.`);
@@ -225,7 +233,7 @@ export async function pontuarRodada(numero: number): Promise<Resultado> {
  * O clube é criado se ainda não existir. Jogador repetido (mesmo nome e clube) tem posição e preço atualizados.
  */
 export async function importarJogadores(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const texto = String(form.get("csv") ?? "");
   const linhas = texto
     .split(/\r?\n/)
@@ -244,11 +252,15 @@ export async function importarJogadores(_: Resultado, form: FormData): Promise<R
   }
   if (registros.length === 0) return erro("Cole pelo menos uma linha.");
 
-  const clubesUnicos = [...new Map(registros.map((r) => [r.clube, { nome: r.clube, sigla: r.sigla }])).values()];
-  const { error: e1 } = await supabase.from("clubes").upsert(clubesUnicos, { onConflict: "nome", ignoreDuplicates: true });
+  const clubesUnicos = [
+    ...new Map(registros.map((r) => [r.clube, { campeonato_id: camp, nome: r.clube, sigla: r.sigla }])).values(),
+  ];
+  const { error: e1 } = await supabase
+    .from("clubes")
+    .upsert(clubesUnicos, { onConflict: "campeonato_id,nome", ignoreDuplicates: true });
   if (e1) return erro(e1.message);
 
-  const { data: clubes } = await supabase.from("clubes").select("id, nome");
+  const { data: clubes } = await supabase.from("clubes").select("id, nome").eq("campeonato_id", camp);
   const idClube = new Map((clubes ?? []).map((c) => [c.nome, c.id]));
 
   const { error: e2 } = await supabase.from("jogadores").upsert(
@@ -282,7 +294,7 @@ export async function alternarJogador(id: number, ativo: boolean) {
 // ---------------------------------------------------------------- Scouts
 
 export async function salvarScouts(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const rodada = num(form.get("rodada"));
   if (!Number.isInteger(rodada)) return erro("Rodada inválida.");
 
@@ -299,7 +311,12 @@ export async function salvarScouts(_: Resultado, form: FormData): Promise<Result
   const ids = [...digitado.keys()];
   if (ids.length === 0) return erro("Nada para salvar.");
 
-  const { data: atuais } = await supabase.from("scouts").select("jogador_id, api").eq("rodada", rodada).in("jogador_id", ids);
+  const { data: atuais } = await supabase
+    .from("scouts")
+    .select("jogador_id, api")
+    .eq("campeonato_id", camp)
+    .eq("rodada", rodada)
+    .in("jogador_id", ids);
   const apiPor = new Map((atuais ?? []).map((s) => [s.jogador_id, (s.api ?? {}) as Record<string, number>]));
 
   const salvar: { rodada: number; jogador_id: number; manuais: Record<string, number> }[] = [];
@@ -317,7 +334,7 @@ export async function salvarScouts(_: Resultado, form: FormData): Promise<Result
     const { error } = await supabase.from("scouts").upsert(salvar, { onConflict: "rodada,jogador_id" });
     if (error) return erro(error.message);
   }
-  if (apagar.length) await supabase.from("scouts").delete().eq("rodada", rodada).in("jogador_id", apagar);
+  if (apagar.length) await supabase.from("scouts").delete().eq("campeonato_id", camp).eq("rodada", rodada).in("jogador_id", apagar);
 
   revalidatePath("/admin/scouts");
   return ok(`Scouts de ${salvar.length} jogador(es) salvos.`);
@@ -326,12 +343,12 @@ export async function salvarScouts(_: Resultado, form: FormData): Promise<Result
 // ---------------------------------------------------------------- Fontes de dados (ESPN, API-Football)
 
 export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
-  await exigirAdmin();
+  const { camp } = await exigirAdmin();
   try {
     const { buscarScoutsRodada } = await import("@/lib/fontes");
-    const r = await buscarScoutsRodada(rodada);
+    const r = await buscarScoutsRodada(camp, rodada);
     const { createAdminClient } = await import("@/lib/supabase/admin");
-    await createAdminClient().rpc("atualizar_parciais", { p_numero: rodada });
+    await createAdminClient().rpc("atualizar_parciais", { p_numero: rodada, p_campeonato: camp });
     revalidatePath("/admin/scouts");
     if (r.jogos === 0 && r.jogadores === 0) return ok("Nenhum jogo desta rodada começou ainda.");
     if (r.jogos === 0) return ok(`Parciais de ${r.jogadores} jogadores dos jogos em andamento (fonte: ${r.fonte}).`);
@@ -345,10 +362,10 @@ export async function buscarScoutsApi(rodada: number): Promise<Resultado> {
 }
 
 export async function atualizarProvaveisAdmin(): Promise<Resultado> {
-  await exigirAdmin();
+  const { camp } = await exigirAdmin();
   try {
     const { atualizarProvaveis } = await import("@/lib/provaveis");
-    const r = await atualizarProvaveis();
+    const r = await atualizarProvaveis(camp);
     revalidatePath("/escalar");
     if (!r.rodada) return ok("Não há rodada aberta ou planejada.");
     return ok(
@@ -362,10 +379,10 @@ export async function atualizarProvaveisAdmin(): Promise<Resultado> {
 }
 
 export async function definirPrecosIniciaisAdmin(): Promise<Resultado> {
-  await exigirAdmin();
+  const { camp } = await exigirAdmin();
   try {
     const { definirPrecosIniciais } = await import("@/lib/precos");
-    const r = await definirPrecosIniciais();
+    const r = await definirPrecosIniciais(camp);
     revalidatePath("/admin/jogadores");
     revalidatePath("/escalar");
     return ok(
@@ -380,10 +397,10 @@ export async function definirPrecosIniciaisAdmin(): Promise<Resultado> {
 }
 
 export async function importarElencosApi(): Promise<Resultado> {
-  await exigirAdmin();
+  const { camp } = await exigirAdmin();
   try {
     const { importarElencos } = await import("@/lib/fontes");
-    const r = await importarElencos();
+    const r = await importarElencos(camp);
     revalidatePath("/admin/jogadores");
     return ok(
       `${r.jogadores} jogadores de ${r.clubes} clube(s) importados (fonte: ${r.fonte}).` +
@@ -410,10 +427,13 @@ export async function editarJogador(_: Resultado, form: FormData): Promise<Resul
 // ---------------------------------------------------------------- Calendário
 
 export async function sincronizarAgora(): Promise<Resultado> {
-  await exigirAdmin();
+  const { camp } = await exigirAdmin();
   try {
     const { sincronizarCalendario } = await import("@/lib/sincronizar");
-    const r = await sincronizarCalendario();
+    const { lerCampeonato } = await import("@/lib/campeonato");
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const r = await sincronizarCalendario(await lerCampeonato(createAdminClient(), camp));
+    if ("modoTeste" in r) return ok("Modo de teste ligado: o calendário real não é sincronizado.");
     revalidatePath("/", "layout");
     return ok(`Calendário atualizado: ${r.partidas} jogos de ${r.clubes} clubes.`);
   } catch (e) {
@@ -422,38 +442,41 @@ export async function sincronizarAgora(): Promise<Resultado> {
 }
 
 export async function salvarCalendario(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const temporada = num(form.get("temporada"));
   const minutos = num(form.get("fechar_minutos_antes"));
   if (!Number.isInteger(temporada) || !Number.isInteger(minutos) || minutos < 0) return erro("Confira os valores.");
+  // temporada e abertura automática são do campeonato; o prazo antes do 1º jogo vale para todos
   const { error } = await supabase
-    .from("configuracao")
-    .update({ temporada, fechar_minutos_antes: minutos, abrir_automatico: form.get("abrir_automatico") === "on" })
-    .eq("id", 1);
+    .from("campeonatos")
+    .update({ temporada, abrir_automatico: form.get("abrir_automatico") === "on" })
+    .eq("id", camp);
   if (error) return erro(error.message);
+  const { error: e2 } = await supabase.from("configuracao").update({ fechar_minutos_antes: minutos }).eq("id", 1);
+  if (e2) return erro(e2.message);
   return ok("Salvo. Clique em sincronizar para recalcular os prazos.");
 }
 
 // ---------------------------------------------------------------- Modo de teste
 
 export async function testeGerarFicticio(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const n = Math.min(38, Math.max(1, Math.round(num(form.get("rodadas")) || 5)));
-  const { error } = await supabase.rpc("teste_gerar", { p_rodadas: n });
+  const { error } = await supabase.rpc("teste_gerar", { p_rodadas: n, p_campeonato: camp });
   if (error) return erro(error.message);
   revalidatePath("/", "layout");
   return ok(`Temporada de teste criada com ${n} rodadas. A rodada 1 está aberta: vá escalar!`);
 }
 
 export async function testeReprise(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   const de = Math.round(num(form.get("de")));
   const ate = Math.round(num(form.get("ate")));
   const temporada = Math.round(num(form.get("temporada"))) || undefined;
   if (!(de >= 1 && ate <= 38 && de <= ate)) return erro("Escolha rodadas entre 1 e 38.");
   try {
     const { prepararReprise } = await import("@/lib/teste");
-    const r = await prepararReprise(supabase, de, ate, temporada);
+    const r = await prepararReprise(supabase, camp, de, ate, temporada);
     revalidatePath("/", "layout");
     return ok(
       `Reprise ${r.temporada} pronta: ${r.jogos} jogos reais das rodadas ${r.rodadas.join(", ")} (${r.clubes} clubes, elencos ${r.elencos}). ` +
@@ -465,10 +488,10 @@ export async function testeReprise(_: Resultado, form: FormData): Promise<Result
 }
 
 export async function testeSimular(): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, camp } = await exigirAdmin();
   try {
     const { simularProximaRodada } = await import("@/lib/teste");
-    const r = await simularProximaRodada(supabase);
+    const r = await simularProximaRodada(supabase, camp);
     revalidatePath("/", "layout");
     return ok(
       `Rodada ${r.rodada} jogada e pontuada (${r.scoutsReais ? "scouts reais da API" : "scouts sorteados"}). ` +
@@ -480,10 +503,10 @@ export async function testeSimular(): Promise<Resultado> {
 }
 
 export async function testeLimpar(): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
-  const { error } = await supabase.rpc("teste_limpar");
+  const { supabase, camp } = await exigirAdmin();
+  const { error } = await supabase.rpc("teste_limpar", { p_campeonato: camp });
   if (error) return erro(error.message);
-  await supabase.from("configuracao").update({ temporada_teste: null }).eq("id", 1);
+  await supabase.from("campeonatos").update({ temporada_teste: null }).eq("id", camp);
   revalidatePath("/", "layout");
-  return ok("Dados de teste apagados. Usuários, configurações e regras continuam.");
+  return ok("Dados de teste deste campeonato apagados. Usuários, ligas, configurações, regras e os outros campeonatos continuam.");
 }
