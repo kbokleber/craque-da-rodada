@@ -7,6 +7,8 @@
   --borda: #1f4a33;
   --destaque: #f5c542;
   --verde: #34d399;
+  /* Faz o navegador desenhar listas abertas, calendários e barras de rolagem no modo escuro. */
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -40,6 +42,22 @@ body {
 
 .campo {
   @apply w-full rounded-xl border border-borda bg-black/20 px-3 py-3 text-base outline-none focus:border-destaque;
+}
+
+/* Opções dos selects: sem isso, a lista aberta usa as cores do sistema e o texto claro some no fundo claro. */
+select option,
+select optgroup {
+  background-color: var(--card);
+  color: var(--foreground);
+}
+
+select option:checked {
+  background-color: var(--borda);
+  color: var(--destaque);
+}
+
+select option:disabled {
+  color: color-mix(in srgb, var(--foreground) 45%, transparent);
 }
 
 .titulo {
