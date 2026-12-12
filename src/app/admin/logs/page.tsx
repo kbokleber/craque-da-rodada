@@ -36,14 +36,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/logs
   // situação de cada tarefa: o registro mais recente de cada (campeonato, tarefa), sem filtro
   const { data: recentes } = await supabase
     .from("logs_automacao")
-    .select("campeonato_id, tarefa, resultado, resumo, erro, ultima_em")
+    .select("campeonato_id, tarefa, resultado, resumo, erro, ultima_em, fonte")
     .order("ultima_em", { ascending: false })
     .limit(300)
-    .returns<Pick<LogAutomacao, "campeonato_id" | "tarefa" | "resultado" | "resumo" | "erro" | "ultima_em">[]>();
+    .returns<Pick<LogAutomacao, "campeonato_id" | "tarefa" | "resultado" | "resumo" | "erro" | "ultima_em" | "fonte">[]>();
   const ultimo = new Map<string, NonNullable<typeof recentes>[number]>();
+  // fonte da última vez que a tarefa buscou dados de fato (quando pula, não consulta nada)
+  const ultimaFonte = new Map<string, string>();
   for (const r of recentes ?? []) {
     const chave = `${r.campeonato_id ?? "geral"}:${r.tarefa}`;
     if (!ultimo.has(chave)) ultimo.set(chave, r);
+    if (r.fonte && !ultimaFonte.has(chave)) ultimaFonte.set(chave, r.fonte);
   }
   const ultimaExecucao = recentes?.[0]?.ultima_em ?? null;
   const minutosSemExecutar = ultimaExecucao ? minutosDesde(ultimaExecucao) : null;
@@ -81,12 +84,18 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/logs
                 .filter((t) => ultimo.has(`${c.id}:${t}`))
                 .map((t) => {
                   const r = ultimo.get(`${c.id}:${t}`)!;
+                  const fonte = r.fonte ?? ultimaFonte.get(`${c.id}:${t}`);
                   return (
                     <li key={t} className="flex items-start gap-2 text-xs">
                       <Selo resultado={r.resultado} />
                       <span className="min-w-0 flex-1">
                         <span className="font-medium">{NOMES_TAREFA[t]}</span>
                         <span className="opacity-70"> · {r.erro ?? r.resumo}</span>
+                        {fonte && (
+                          <span className="block opacity-60">
+                            {r.fonte ? "Fonte" : "Última fonte"}: <Fonte nome={fonte} />
+                          </span>
+                        )}
                       </span>
                       <span className="whitespace-nowrap opacity-60">{dataHoraCurta(r.ultima_em)}</span>
                     </li>
@@ -152,6 +161,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/logs
                 <span className="ml-auto whitespace-nowrap font-mono opacity-80">{dataHoraCompleta(l.ultima_em)}</span>
               </div>
               <p className="mt-1 text-sm">{l.resumo}</p>
+              <p className="mt-0.5 text-xs opacity-70">
+                Fonte:{" "}
+                {l.fonte ? <Fonte nome={l.fonte} /> : <span className="opacity-70">{l.resultado === "pulada" ? "não consultou nenhuma (pulada)" : "não registrada"}</span>}
+              </p>
               {l.erro && <p className="mt-1 rounded-lg bg-red-500/15 px-2 py-1 text-xs break-words text-red-300">{l.erro}</p>}
               <p className="mt-1 text-xs opacity-60">
                 {l.repeticoes > 1
@@ -175,6 +188,19 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/logs
         )}
       </section>
     </div>
+  );
+}
+
+/** Nome da fonte em destaque ("ESPN + API-Football" vira dois selos). */
+function Fonte({ nome }: { nome: string }) {
+  return (
+    <>
+      {nome.split(" + ").map((f, i) => (
+        <span key={i} className="mr-1 inline-block rounded bg-destaque/15 px-1.5 py-px text-[11px] font-medium text-destaque">
+          {f}
+        </span>
+      ))}
+    </>
   );
 }
 

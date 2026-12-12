@@ -6,7 +6,7 @@ import { CAMPEONATO_PADRAO } from "@/lib/campeonato";
 
 // Fonte principal: ESPN (grátis, sem limite), para qualquer campeonato.
 // Reserva: API-Football (100 consultas/dia), só para o Brasileirão e se a chave existir.
-const temReserva = (campeonatoId: number) => campeonatoId === CAMPEONATO_PADRAO && Boolean(process.env.API_FOOTBALL_KEY);
+export const temReserva = (campeonatoId: number) => campeonatoId === CAMPEONATO_PADRAO && Boolean(process.env.API_FOOTBALL_KEY);
 
 export async function buscarScoutsRodada(campeonatoId: number, rodada: number) {
   try {
