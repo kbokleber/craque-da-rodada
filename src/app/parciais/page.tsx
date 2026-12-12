@@ -184,9 +184,8 @@ async function Conteudo() {
           {candidatos.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold">
-                  <NomeTime time={p.nome_time} dono={p.nome} />
-                </div>
+                <div className="truncate text-sm font-semibold">{p.nome_time || p.nome}</div>
+                {p.nome_time && <div className="truncate text-xs opacity-60">{p.nome}</div>}
               </div>
               {!cheio && <BotaoAcao acao={adicionarAmigo.bind(null, p.id)}>Adicionar</BotaoAcao>}
             </li>
