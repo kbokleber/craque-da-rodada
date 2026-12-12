@@ -186,6 +186,34 @@ function acharNoElenco(elenco: JogadorDb[], nome: string) {
 }
 
 /**
+ * Titulares do último jogo já disputado de cada clube, direto da ESPN. Olha a rodada anterior e, para os clubes
+ * que ainda não jogaram nela (rodada em andamento, jogo adiado), até 3 rodadas para trás.
+ */
+async function titularesRecentesEspn(campeonatoId: number, rodada: number, lista: JogadorDb[], avisos: string[]) {
+  const clubeDe = new Map(lista.map((j) => [j.id, j.clube_id]));
+  const clubesFeitos = new Set<number>();
+  const saida = new Set<number>();
+  for (let r = rodada - 1; r >= Math.max(1, rodada - 3); r--) {
+    let titulares: Set<number>;
+    try {
+      titulares = (await titularesDaRodadaEspn(campeonatoId, r)).titulares;
+    } catch (e) {
+      avisos.push(`Titulares da rodada ${r}: ${(e as Error).message}`);
+      continue;
+    }
+    const daRodada = new Set<number>();
+    for (const id of titulares) {
+      const c = clubeDe.get(id);
+      if (c === undefined || clubesFeitos.has(c)) continue;
+      saida.add(id);
+      daRodada.add(c);
+    }
+    for (const c of daRodada) clubesFeitos.add(c);
+  }
+  return saida;
+}
+
+/**
  * Atualiza a situação de todos os jogadores ativos para a próxima rodada.
  * Custa 1 pedido ao Gemini por clube (20 por vez).
  */
@@ -246,13 +274,9 @@ export async function atualizarProvaveis(campeonatoId: number) {
   const comNoticia = new Set([...situacao.keys()].map((id) => lista.find((j) => j.id === id)?.clube_id));
   let titularesAntes = await titularesDoUltimoJogo(db, campeonatoId, rodada, lista);
   // campeonato que entrou no meio da temporada (ex.: Premier League) não tem scouts das rodadas passadas:
-  // pega os titulares da rodada anterior direto na ESPN
-  if (!reprise && titularesAntes.size === 0 && rodada > 1) {
-    try {
-      titularesAntes = (await titularesDaRodadaEspn(campeonatoId, rodada - 1)).titulares;
-    } catch (e) {
-      avisos.push(`Titulares da rodada ${rodada - 1}: ${(e as Error).message}`);
-    }
+  // pega na ESPN os titulares do último jogo já disputado de cada clube (até 3 rodadas para trás)
+  if (!reprise && titularesAntes.size === 0) {
+    titularesAntes = await titularesRecentesEspn(campeonatoId, rodada, lista, avisos);
   }
   for (const id of titularesAntes) {
     const j = lista.find((x) => x.id === id);
