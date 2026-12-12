@@ -4,6 +4,7 @@ import { buscarScoutsRodada, importarElencos } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 import { campeonatosAtivos, type Campeonato } from "@/lib/campeonato";
+import { atualizarFotos } from "@/lib/fotos";
 
 /**
  * Chamado por um agendador (cron). Exige o cabeçalho Authorization: Bearer <CRON_SECRET>.
@@ -16,6 +17,8 @@ import { campeonatosAtivos, type Campeonato } from "@/lib/campeonato";
  *                                preço pela fórmula, transferidos mudam de clube e quem saiu da Série A deixa o mercado
  *   /api/sincronizar?provaveis=1 → também atualiza os prováveis da próxima rodada (suspensos, notícias via Gemini,
  *                                titulares do último jogo), no máximo a cada 6 horas
+ * Em qualquer chamada, as fotos dos atletas são atualizadas no máximo 1 vez por dia (Cartola, Fantasy da Premier
+ * League ou ESPN); com ?fotos=1, na hora.
  */
 export async function GET(request: NextRequest) {
   const segredo = process.env.CRON_SECRET;
@@ -88,7 +91,17 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   if (params.get("provaveis") && !(await provaveisRecentes(camp.id, 6))) {
     provaveis = await atualizarProvaveis(camp.id);
   }
-  return { calendario, scouts, elencos, provaveis };
+  let fotos = null;
+  const ultimaFoto = camp.ultima_atualizacao_fotos ? new Date(camp.ultima_atualizacao_fotos).getTime() : 0;
+  if (!camp.modo_teste && (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA)) {
+    // foto é enfeite: se falhar, o resto da sincronização vale igual
+    try {
+      fotos = await atualizarFotos(camp.id);
+    } catch (e) {
+      fotos = { erro: (e as Error).message };
+    }
+  }
+  return { calendario, scouts, elencos, provaveis, fotos };
 }
 
 const HORA = 3600_000;

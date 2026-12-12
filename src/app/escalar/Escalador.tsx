@@ -330,7 +330,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     return (
       <Avatar
         key={j.id}
-        foto={fotoEspn(j.espn_id)}
+        foto={j.foto_url ?? fotoEspn(j.espn_id)}
         escudo={clube?.escudo_url}
         camisa={camisaDoClube(clube)}
         tamanho={tamanho}
