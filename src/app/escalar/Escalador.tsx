@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Avatar, fotoEspn } from "@/components/Avatar";
 import { Camisa } from "@/components/Camisa";
 import {
+  dataHora,
   FORMACOES,
   minimoParaValorizar,
   moeda,
@@ -18,9 +19,20 @@ import {
 } from "@/lib/futebol";
 import { salvarEscalacao } from "./actions";
 
+/** Um jogo da rodada: o primeiro clube (mandante) joga em casa. */
+export type Confronto = {
+  id: number;
+  data_hora: string | null;
+  status: string;
+  mandante_id: number | null;
+  visitante_id: number | null;
+};
+
 type Props = {
   clubes: Clube[];
   jogadores: Jogador[];
+  /** jogos da rodada que está sendo escalada */
+  partidas: Confronto[];
   patrimonio: number;
   nomeTime: string;
   camisa: TipoCamisa;
@@ -92,9 +104,18 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
-export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, pro, inicial }: Props) {
+export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial }: Props) {
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
   const clubePorId = useMemo(() => new Map(clubes.map((c) => [c.id, c])), [clubes]);
+  // jogo de cada clube na rodada (mandante e visitante apontam para o mesmo jogo)
+  const jogoDoClube = useMemo(() => {
+    const m = new Map<number, Confronto>();
+    for (const p of partidas) {
+      if (p.mandante_id) m.set(p.mandante_id, p);
+      if (p.visitante_id) m.set(p.visitante_id, p);
+    }
+    return m;
+  }, [partidas]);
 
   const [formacao, setFormacao] = useState(
     inicial?.formacao && FORMACOES[inicial.formacao] ? inicial.formacao : "4-3-3",
@@ -136,6 +157,8 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, pro
   const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, iniciar] = useTransition();
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
+  // atleta do mercado cujo confronto na rodada está aberto no popup
+  const [confrontoDe, setConfrontoDe] = useState<number | null>(null);
 
   const vagas = FORMACOES[formacao];
   const escalados = POSICOES.flatMap((p) => lugares[p].filter((x): x is number => x !== null));
@@ -284,6 +307,24 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, pro
   };
 
   /** Botão de uma vaga: vazia (+) ou com o jogador escalado. */
+  const atletaConfronto = confrontoDe !== null ? porId.get(confrontoDe) : undefined;
+  const jogoConfronto = atletaConfronto ? jogoDoClube.get(atletaConfronto.clube_id) : undefined;
+  // escudo grande do confronto; o clube do atleta ganha um anel de destaque. Sem escudo, a sigla.
+  const escudo = (clubeId: number | null, doAtleta: number) => {
+    const c = clubeId !== null ? clubePorId.get(clubeId) : undefined;
+    const destaque = clubeId === doAtleta ? "ring-2 ring-destaque" : "";
+    return (
+      <div className={`flex h-20 w-20 items-center justify-center rounded-full bg-white/5 p-2 ${destaque}`} title={c?.nome}>
+        {c?.escudo_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={c.escudo_url} alt={c.nome} className="h-full w-full object-contain" />
+        ) : (
+          <span className="text-lg font-bold">{c?.sigla ?? "?"}</span>
+        )}
+      </div>
+    );
+  };
+
   const avatar = (j: Jogador, tamanho: number) => {
     const clube = clubePorId.get(j.clube_id);
     return (
@@ -619,6 +660,47 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, pro
         </div>
       )}
 
+      {/* Confronto do atleta na rodada: mandante à esquerda, visitante à direita, horário embaixo */}
+      {atletaConfronto && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-6"
+          onClick={() => setConfrontoDe(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Jogo de ${atletaConfronto.nome} na rodada`}
+            className="relative w-full max-w-xs rounded-2xl border border-borda bg-background p-5 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setConfrontoDe(null)}
+              className="absolute right-3 top-2 text-2xl"
+              aria-label="Fechar"
+              autoFocus
+            >
+              ×
+            </button>
+            <div className="truncate px-6 text-sm font-semibold opacity-80">{atletaConfronto.nome}</div>
+            {jogoConfronto ? (
+              <>
+                <div className="mt-4 flex items-center justify-center gap-4">
+                  {escudo(jogoConfronto.mandante_id, atletaConfronto.clube_id)}
+                  <span className="text-2xl font-bold opacity-60">×</span>
+                  {escudo(jogoConfronto.visitante_id, atletaConfronto.clube_id)}
+                </div>
+                <div className="mt-4 text-sm font-semibold capitalize">
+                  {jogoConfronto.data_hora ? dataHora(jogoConfronto.data_hora) : "Horário a definir"}
+                </div>
+                {jogoConfronto.status === "POSTPONED" && <div className="mt-1 text-xs text-red-300">Jogo adiado</div>}
+              </>
+            ) : (
+              <p className="mt-4 text-sm opacity-70">O clube dele não tem jogo cadastrado nesta rodada.</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mercado (folha que sobe de baixo) */}
       {mercado && (
         <div className="fixed inset-0 z-30 flex flex-col bg-black/60" onClick={() => setMercado(null)}>
@@ -704,16 +786,23 @@ export function Escalador({ clubes, jogadores, patrimonio, nomeTime, camisa, pro
                 const caro = mercado.reserva ? j.preco > limiteMercado : j.preco > saldoMercado + 0.001;
                 return (
                   <li key={j.id} className="flex items-center gap-3 px-4 py-2.5">
-                    {avatar(j, 40)}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium">{j.nome}</span>
-                        {selo(j)}
+                    <button
+                      type="button"
+                      onClick={() => setConfrontoDe(j.id)}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      title="Ver o jogo dele na rodada"
+                    >
+                      {avatar(j, 40)}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-medium">{j.nome}</span>
+                          {selo(j)}
+                        </div>
+                        <div className="truncate text-xs opacity-70">
+                          {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
+                        </div>
                       </div>
-                      <div className="truncate text-xs opacity-70">
-                        {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
-                      </div>
-                    </div>
+                    </button>
                     <div className="text-right">
                       <div className={`whitespace-nowrap text-sm font-semibold ${caro ? "text-red-400" : ""}`}>
                         {moeda(j.preco)}

@@ -3,7 +3,7 @@ import { exigirMembro } from "@/lib/sessao";
 import { CAMISA_PADRAO, dataHora, type Clube, type Jogador, type Rodada } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Contagem } from "@/components/Contagem";
-import { Escalador } from "./Escalador";
+import { Escalador, type Confronto } from "./Escalador";
 
 export default function EscalarPage() {
   return (
@@ -26,7 +26,7 @@ async function Conteudo() {
     );
   }
 
-  const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }] = await Promise.all([
+  const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }, { data: partidas }] = await Promise.all([
     supabase.from("clubes").select("id, nome, sigla, cor, escudo_url").eq("ativo", true).order("nome").returns<Clube[]>(),
     supabase
       .from("jogadores")
@@ -52,6 +52,13 @@ async function Conteudo() {
       .eq("rodada", rodada.numero - 1)
       .neq("variacao", 0)
       .limit(2000),
+    // jogos da rodada: ao tocar num atleta do mercado mostramos o confronto do clube dele
+    supabase
+      .from("partidas")
+      .select("id, data_hora, status, mandante_id, visitante_id")
+      .eq("rodada", rodada.numero)
+      .order("data_hora")
+      .returns<Confronto[]>(),
   ]);
   const variacaoPor = new Map((variacoes ?? []).map((v) => [v.jogador_id as number, Number(v.variacao)]));
 
@@ -89,6 +96,7 @@ async function Conteudo() {
       <Escalador
           clubes={clubes ?? []}
           jogadores={mercado}
+          partidas={partidas ?? []}
           patrimonio={Number(perfil.patrimonio)}
           nomeTime={perfil.nome_time}
           camisa={perfil.camisa ?? CAMISA_PADRAO}
