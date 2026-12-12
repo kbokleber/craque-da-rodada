@@ -57,6 +57,32 @@ export async function salvarRegras(_: Resultado, form: FormData): Promise<Result
   return ok("Pontuação salva.");
 }
 
+/** Convida, dentro do app, alguém que já tem conta. A pessoa aceita ou recusa na tela inicial. */
+export async function convidarParaLiga(ligaId: number, usuarioId: string) {
+  const { supabase, perfil } = await exigirAdmin();
+  const { data: membro } = await supabase
+    .from("liga_membros")
+    .select("usuario_id")
+    .eq("liga_id", ligaId)
+    .eq("usuario_id", usuarioId)
+    .maybeSingle();
+  if (membro) return erro("Essa pessoa já está na liga.");
+  const { error } = await supabase
+    .from("liga_convites")
+    .upsert({ liga_id: ligaId, usuario_id: usuarioId, convidado_por: perfil.id }, { ignoreDuplicates: true });
+  if (error) {
+    console.error("[convite] falha ao convidar:", error.code, error.message);
+    return erro("Não deu para convidar. Tente de novo.");
+  }
+  revalidatePath(`/admin/ligas/${ligaId}`);
+}
+
+export async function cancelarConviteLiga(ligaId: number, usuarioId: string) {
+  const { supabase } = await exigirAdmin();
+  await supabase.from("liga_convites").delete().eq("liga_id", ligaId).eq("usuario_id", usuarioId);
+  revalidatePath(`/admin/ligas/${ligaId}`);
+}
+
 // ---------------------------------------------------------------- Membros
 
 // ---------------------------------------------------------------- Ligas
