@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { urlSite } from "@/lib/site";
 import { concluirEntrada } from "@/lib/posLogin";
 import { COOKIE_CONVITE, OPCOES_COOKIE_CONVITE, limparCodigo } from "@/lib/convite";
+import { COOKIE_CAMPEONATO, OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO } from "@/lib/campeonato";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -40,9 +41,13 @@ export async function GET(request: NextRequest) {
   }
 
   if (user) {
-    const destino = await concluirEntrada(supabase, user, { convite: conviteUrl ?? conviteCookie, redefinir });
+    const { destino, campeonato } = await concluirEntrada(supabase, user, {
+      convite: conviteUrl ?? conviteCookie,
+      redefinir,
+    });
     const resposta = NextResponse.redirect(`${origin}${destino}`);
     resposta.cookies.delete(COOKIE_CONVITE);
+    if (campeonato) resposta.cookies.set(COOKIE_CAMPEONATO, String(campeonato), OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO);
     return resposta;
   }
 

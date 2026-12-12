@@ -3,18 +3,34 @@
 import { useActionState, useState } from "react";
 import { enviarLink, entrarComSenha, esqueciSenha, type EstadoLogin } from "./actions";
 
-type Modo = "senha" | "link" | "esqueci";
+type Modo = "escolher" | "senha" | "link" | "esqueci";
 
 export function FormLogin({ convite }: { convite?: string | null }) {
-  // quem chega pelo convite entra pela primeira vez com o link do e-mail; o resto, com senha
-  const [modo, setModo] = useState<Modo>(convite ? "link" : "senha");
+  // quem chega pelo convite escolhe: já tem conta (entra com senha) ou é a primeira vez (link no e-mail)
+  const [modo, setModo] = useState<Modo>(convite ? "escolher" : "senha");
   const [email, setEmail] = useState("");
+
+  if (modo === "escolher") {
+    return (
+      <div className="space-y-3">
+        <button type="button" className="botao w-full" onClick={() => setModo("senha")}>
+          Já tenho conta no Craque da Rodada
+        </button>
+        <button type="button" className="botao-sec w-full" onClick={() => setModo("link")}>
+          É minha primeira vez
+        </button>
+        <p className="text-center text-xs opacity-70">
+          Já joga em outra liga do app? Entre com seu e-mail e senha e você entra nesta liga na hora.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
       {modo === "senha" && <FormSenha convite={convite} email={email} setEmail={setEmail} />}
       {modo === "link" && <FormLink convite={convite} email={email} setEmail={setEmail} />}
-      {modo === "esqueci" && <FormEsqueci email={email} setEmail={setEmail} />}
+      {modo === "esqueci" && <FormEsqueci convite={convite} email={email} setEmail={setEmail} />}
 
       <div className="space-y-1 border-t border-borda pt-3 text-center text-sm">
         {modo !== "senha" && (
@@ -111,10 +127,11 @@ function FormLink({ convite, ...campo }: PropsCampo & { convite?: string | null 
   );
 }
 
-function FormEsqueci(campo: PropsCampo) {
+function FormEsqueci({ convite, ...campo }: PropsCampo & { convite?: string | null }) {
   const [estado, acao, enviando] = useActionState<EstadoLogin, FormData>(esqueciSenha, null);
   return (
     <form action={acao} className="space-y-3">
+      {convite && <input type="hidden" name="convite" value={convite} />}
       <p className="text-xs opacity-70">Mandamos um link no seu e-mail para você criar uma senha nova.</p>
       <CampoEmail {...campo} />
       <button className="botao w-full" disabled={enviando}>

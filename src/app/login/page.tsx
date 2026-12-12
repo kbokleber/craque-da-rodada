@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { FormLogin } from "./FormLogin";
 import { COOKIE_CONVITE, limparCodigo } from "@/lib/convite";
+import { buscarLigaDoConvite } from "@/lib/conviteServidor";
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
@@ -30,12 +31,15 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/login">["s
   const convite =
     limparCodigo(params.convite) ?? limparCodigo((await cookies()).get(COOKIE_CONVITE)?.value);
   const erro = params.erro === "1";
+  const liga = convite ? await buscarLigaDoConvite(convite) : null;
 
   return (
     <>
       {convite && (
         <p className="text-sm text-verde">
-          ✓ Convite reconhecido. Digite seu e-mail para receber o link do primeiro acesso.
+          ✓ Convite para a liga {liga ? <strong>{liga.nome}</strong> : "do grupo"}
+          {liga?.campeonatos ? ` (${liga.campeonatos.nome})` : ""}. Entre na sua conta ou, se for a primeira vez,
+          receba o link de acesso no e-mail.
         </p>
       )}
       {erro && (

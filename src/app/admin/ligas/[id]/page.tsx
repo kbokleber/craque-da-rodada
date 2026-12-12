@@ -54,9 +54,14 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
       <section className="cartao">
         <h3 className="mb-1 font-bold">Link de convite</h3>
         <p className="mb-3 text-xs opacity-70">
-          Quem entrar por este link entra só nesta liga{cobra ? " e fica aguardando você conferir o Pix" : ""}.
+          Quem entrar por este link entra só nesta liga{cobra ? " e fica aguardando você conferir o Pix" : ""}. Quem já
+          tem conta (de outra liga) abre o link e entra com um toque; quem é novo cria a conta e já cai nesta liga.
         </p>
-        <LinkConvite caminho={`/convite/${liga.codigo_convite}`} />
+        <LinkConvite
+          caminho={`/convite/${liga.codigo_convite}`}
+          liga={liga.nome}
+          campeonato={liga.campeonatos?.nome}
+        />
         <div className="mt-3">
           <BotaoAcao
             acao={gerarNovoConvite.bind(null, id)}
