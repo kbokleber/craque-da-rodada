@@ -113,7 +113,8 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
 
   let fotos = null;
   const ultimaFoto = camp.ultima_atualizacao_fotos ? new Date(camp.ultima_atualizacao_fotos).getTime() : 0;
-  if (real && (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA)) {
+  // vale também no modo de teste: os atletas são os reais, só a rodada é reprise
+  if (params.get("fotos") || elencos || Date.now() - ultimaFoto > 20 * HORA) {
     // foto é enfeite: se falhar, o resto da sincronização vale igual
     try {
       fotos = await atualizarFotos(camp.id);
