@@ -1,4 +1,4 @@
-// Casa os atletas do banco com os de uma fonte de fotos (Cartola, Fantasy da Premier League...).
+// Casa os atletas do banco com os de uma fonte de fotos (Fantasy da Premier League, API-Football...).
 // Sem dependências do servidor, para dar para testar com `node --test`.
 
 /** Atleta numa fonte de fotos. */
@@ -62,6 +62,14 @@ export function notaNome(nosso: string, nomesFonte: string[]) {
   if (nomesFonte.some((f) => {
     const pf = palavras(f);
     return pf.length >= 2 && pf.every((p) => nossas.includes(p));
+  }))
+    return 2;
+  // nome abreviado ("G. de Arrascaeta", "C. Vinícius"): inicial do primeiro nome + o resto dentro do nosso nome
+  if (nossas.length >= 2 && nomesFonte.some((f) => {
+    const m = /^\s*([a-z])\.\s*(.+)$/i.exec(f.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+    if (!m) return false;
+    const resto = palavras(m[2]);
+    return resto.length >= 1 && nossas[0].startsWith(m[1].toLowerCase()) && resto.every((p) => nossas.slice(1).includes(p));
   }))
     return 2;
   return 0;
