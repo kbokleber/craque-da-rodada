@@ -7,6 +7,7 @@ import { Contagem } from "@/components/Contagem";
 import { dataHora, moeda, pontos } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
+import { NomeTime, nomeEhDoEmail } from "@/components/NomeTime";
 
 export default function Inicio() {
   return (
@@ -54,6 +55,13 @@ async function Painel() {
           <p className="text-sm text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>
         </div>
       </header>
+
+      {nomeEhDoEmail(perfil.nome, perfil.email) && (
+        <Link href="/perfil" className="cartao block border-destaque text-sm">
+          👋 Seus amigos veem você como <strong>&ldquo;{perfil.nome || "sem nome"}&rdquo;</strong>. Toque aqui e coloque seu
+          nome em Meu time para eles saberem de quem é o {perfil.nome_time}.
+        </Link>
+      )}
 
       <section className="cartao">
         {rodada ? (
@@ -114,7 +122,7 @@ async function Painel() {
           {(ranking ?? []).map((r, i) => (
             <li key={r.usuario_id} className="flex justify-between text-sm">
               <span>
-                {i + 1}. {r.nome_time || r.nome}
+                {i + 1}. <NomeTime time={r.nome_time} dono={r.nome} />
               </span>
               <span className="font-semibold">{pontos(r.pontos)}</span>
             </li>

@@ -3,6 +3,7 @@ import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { definirAdmin, liberarProUmMes, removerMembro, removerPro } from "../actions";
+import { NomeTime } from "@/components/NomeTime";
 
 export default function AdminPessoas() {
   return (
@@ -52,7 +53,7 @@ async function Conteudo() {
           <li key={p.id} className="space-y-2 py-3">
             <div>
               <div className="font-semibold">
-                {p.nome_time || p.nome}
+                <NomeTime time={p.nome_time} dono={p.nome} />
                 {p.is_admin && <span className="ml-2 rounded bg-destaque px-1.5 text-xs text-black">admin</span>}
                 {ehPro(p) ? (
                   <span className="ml-2 rounded bg-sky-400 px-1.5 text-xs text-black">PRO até {dia(p.pro_ate!)}</span>

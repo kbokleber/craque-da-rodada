@@ -15,6 +15,7 @@ import {
 import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
 import { AtualizarSozinho } from "@/components/AtualizarSozinho";
+import { NomeTime } from "@/components/NomeTime";
 
 export default function PontuacaoPage({ searchParams }: PageProps<"/pontuacao">) {
   return (
@@ -175,7 +176,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
         <div className="flex items-center justify-between border-b border-borda px-4 py-3">
           <div>
             <div className="font-bold">
-              {timeId === perfil.id ? "Meu time" : dono?.nome_time || dono?.nome || "Time"}
+              {timeId === perfil.id ? "Meu time" : dono ? <NomeTime time={dono.nome_time} dono={dono.nome} /> : "Time"}
             </div>
             {escalacao && <div className="text-xs opacity-60">{escalacao.formacao}</div>}
             {escalacao &&

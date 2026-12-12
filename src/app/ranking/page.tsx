@@ -6,6 +6,7 @@ import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
 import { Camisa } from "@/components/Camisa";
 import { CAMISA_PADRAO, type Camisa as TipoCamisa } from "@/lib/futebol";
+import { NomeTime } from "@/components/NomeTime";
 
 export default function RankingPage({ searchParams }: PageProps<"/ranking">) {
   return (
@@ -15,7 +16,7 @@ export default function RankingPage({ searchParams }: PageProps<"/ranking">) {
   );
 }
 
-type Linha = { id: string; nome: string; detalhe: string; valor: number; camisa: TipoCamisa };
+type Linha = { id: string; time: string; dono: string; detalhe: string; valor: number; camisa: TipoCamisa };
 
 async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">["searchParams"] }) {
   const { supabase, perfil, ligas } = await exigirMembro();
@@ -48,8 +49,9 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
       const p = e.perfis as unknown as { nome: string; nome_time: string; camisa: TipoCamisa } | null;
       return {
         id: e.usuario_id,
-        nome: p?.nome_time || p?.nome || "—",
-        detalhe: `${p?.nome ?? ""} · ${e.formacao}`,
+        time: p?.nome_time ?? "",
+        dono: p?.nome ?? "",
+        detalhe: e.formacao,
         valor: Number(e.pontos ?? 0),
         camisa: p?.camisa ?? CAMISA_PADRAO,
       };
@@ -62,8 +64,9 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
       .order("pontos", { ascending: false });
     linhas = (data ?? []).map((r) => ({
       id: r.usuario_id,
-      nome: r.nome_time || r.nome,
-      detalhe: `${r.nome} · ${r.rodadas_jogadas} rodadas · ${moeda(r.patrimonio)}`,
+      time: r.nome_time,
+      dono: r.nome,
+      detalhe: `${r.rodadas_jogadas} rodadas · ${moeda(r.patrimonio)}`,
       valor: Number(r.pontos),
       camisa: r.camisa ?? CAMISA_PADRAO,
     }));
@@ -106,8 +109,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
             >
             <span className="w-6 text-center font-bold opacity-70">{i + 1}</span>
             <Camisa camisa={l.camisa} tamanho={36} />
-            <div className="flex-1">
-              <div className="font-semibold">{l.nome}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold">
+                <NomeTime time={l.time} dono={l.dono} />
+              </div>
               <div className="text-xs opacity-60">{l.detalhe}</div>
             </div>
             <span className="font-bold text-destaque">{pontos(l.valor)}</span>

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { exigirCadastrado } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormPerfil } from "@/app/perfil/FormPerfil";
+import { nomeEhDoEmail } from "@/components/NomeTime";
 
 export default function CadastroPage() {
   return (
@@ -25,7 +26,7 @@ async function Conteudo() {
         <p className="text-sm opacity-80">Escolha o nome, a camisa e o time do coração. Dá para mudar depois.</p>
       </div>
       <FormPerfil
-        nome={perfil.nome}
+        nome={nomeEhDoEmail(perfil.nome, perfil.email) ? "" : perfil.nome}
         nomeTime=""
         clubeCoracao=""
         camisa={perfil.camisa}

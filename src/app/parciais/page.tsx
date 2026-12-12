@@ -8,6 +8,7 @@ import { Camisa } from "@/components/Camisa";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { AtualizarSozinho } from "@/components/AtualizarSozinho";
 import { adicionarAmigo, removerAmigo } from "./actions";
+import { NomeTime } from "@/components/NomeTime";
 
 const LIMITE_AMIGOS = 20;
 
@@ -137,7 +138,9 @@ async function Conteudo() {
                 <span className="w-6 text-center font-bold opacity-70">{l.escalou ? i + 1 : "–"}</span>
                 <Camisa camisa={l.camisa} tamanho={34} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold">{l.nome_time || l.nome}</div>
+                  <div className="truncate font-semibold">
+                    <NomeTime time={l.nome_time} dono={l.nome} />
+                  </div>
                   <div className="truncate text-xs opacity-60">
                     {l.escalou ? `${l.jogaram} de ${l.titulares} titulares já jogaram` : "não escalou"}
                   </div>
@@ -173,7 +176,7 @@ async function Conteudo() {
             const p = pessoas.get(id);
             return (
               <li key={id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1 truncate text-sm font-semibold">{p ? p.nome_time || p.nome : "Fora das suas ligas"}</div>
+                <div className="min-w-0 flex-1 truncate text-sm font-semibold">{p ? <NomeTime time={p.nome_time} dono={p.nome} /> : "Fora das suas ligas"}</div>
                 <BotaoAcao acao={removerAmigo.bind(null, id)}>Remover</BotaoAcao>
               </li>
             );
@@ -182,7 +185,7 @@ async function Conteudo() {
             <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{p.nome_time || p.nome}</div>
-                <div className="truncate text-xs opacity-60">{p.nome}</div>
+                {p.nome_time && <div className="truncate text-xs opacity-60">{p.nome}</div>}
               </div>
               {!cheio && <BotaoAcao acao={adicionarAmigo.bind(null, p.id)}>Adicionar</BotaoAcao>}
             </li>
