@@ -50,7 +50,7 @@ function pontosNaTemporada(e: EstatisticaTemporada, posicao: string, regras: Rec
 async function relevanciaIa(camp: Campeonato, clube: string, nomes: string[]) {
   const chave = process.env.GEMINI_API_KEY;
   if (!chave || nomes.length === 0) return new Map<string, number>();
-  const modelo = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const modelo = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const pergunta = `Jogadores do elenco do ${clube} (futebol: ${camp.pais}) sem jogos recentes no campeonato ${camp.nome}:
 ${nomes.join(", ")}.
 Para um fantasy game, dê a cada um uma nota de relevância de 1 a 5 pela carreira (clubes, ligas, seleção, fama):
