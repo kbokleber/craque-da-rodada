@@ -334,7 +334,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     const c = clubeId !== null ? clubePorId.get(clubeId) : undefined;
     const destaque = clubeId === doAtleta ? "ring-2 ring-destaque" : "";
     return (
-      <div className={`flex h-20 w-20 items-center justify-center rounded-full bg-white/5 p-2 ${destaque}`} title={c?.nome}>
+      <div className={`flex h-20 w-20 items-center justify-center rounded-full bg-white/5 p-0.5 ${destaque}`} title={c?.nome}>
         {c?.escudo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={c.escudo_url} alt={c.nome} className="h-full w-full object-contain" />

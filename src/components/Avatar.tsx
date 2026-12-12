@@ -58,7 +58,7 @@ export function Avatar({
         <Silhueta />
       )}
       <span
-        className="absolute -bottom-0.5 -left-1 flex items-center justify-center rounded-full bg-[#10261b] p-0.5 ring-1 ring-white/30"
+        className="absolute -bottom-0.5 -left-1 flex items-center justify-center rounded-full bg-[#10261b] overflow-hidden ring-1 ring-white/30"
         style={{ width: selo, height: selo }}
       >
         {escudo && !semEscudo ? (
