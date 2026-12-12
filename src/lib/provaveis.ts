@@ -16,8 +16,8 @@ import { lerCampeonato, type Campeonato } from "@/lib/campeonato";
 export type StatusJogador = "provavel" | "duvida" | "fora" | "suspenso";
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
-// único modelo com pesquisa Google grátis hoje (dez/2026); dá para trocar pela variável GEMINI_MODEL
-const MODELO_PADRAO = "gemini-2.5-flash-lite";
+// o 2.5-flash-lite saiu do ar para contas novas (dez/2026); dá para trocar pela variável GEMINI_MODEL
+const MODELO_PADRAO = "gemini-3.5-flash-lite";
 
 type JogadorDb = { id: number; nome: string; clube_id: number; posicao: string };
 type Clube = { id: number; nome: string };
@@ -42,13 +42,34 @@ async function todas<T>(pagina: (de: number, ate: number) => PromiseLike<{ data:
   }
 }
 
-/** Rodada aberta (mercado aberto) ou, se não houver, a próxima planejada. */
+/**
+ * Rodada aberta (mercado aberto) ou, se não houver, a próxima planejada depois da última já jogada.
+ * Num campeonato que entrou no meio da temporada, as rodadas que já passaram ficam "planejada" e não contam.
+ */
 async function proximaRodada(db: SupabaseClient, campeonatoId: number) {
+  const { data: aberta } = await db
+    .from("rodadas")
+    .select("numero")
+    .eq("campeonato_id", campeonatoId)
+    .eq("status", "aberta")
+    .order("numero")
+    .limit(1)
+    .maybeSingle();
+  if (aberta) return aberta.numero as number;
+  const { data: ultima } = await db
+    .from("rodadas")
+    .select("numero")
+    .eq("campeonato_id", campeonatoId)
+    .not("status", "eq", "planejada")
+    .order("numero", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   const { data } = await db
     .from("rodadas")
-    .select("numero, status")
+    .select("numero")
     .eq("campeonato_id", campeonatoId)
-    .in("status", ["aberta", "planejada"])
+    .eq("status", "planejada")
+    .gt("numero", (ultima?.numero as number | undefined) ?? 0)
     .order("numero")
     .limit(1)
     .maybeSingle();
@@ -223,7 +244,17 @@ export async function atualizarProvaveis(campeonatoId: number) {
 
   // clube sem notícia: titular do último jogo é provável
   const comNoticia = new Set([...situacao.keys()].map((id) => lista.find((j) => j.id === id)?.clube_id));
-  for (const id of await titularesDoUltimoJogo(db, campeonatoId, rodada, lista)) {
+  let titularesAntes = await titularesDoUltimoJogo(db, campeonatoId, rodada, lista);
+  // campeonato que entrou no meio da temporada (ex.: Premier League) não tem scouts das rodadas passadas:
+  // pega os titulares da rodada anterior direto na ESPN
+  if (!reprise && titularesAntes.size === 0 && rodada > 1) {
+    try {
+      titularesAntes = (await titularesDaRodadaEspn(campeonatoId, rodada - 1)).titulares;
+    } catch (e) {
+      avisos.push(`Titulares da rodada ${rodada - 1}: ${(e as Error).message}`);
+    }
+  }
+  for (const id of titularesAntes) {
     const j = lista.find((x) => x.id === id);
     if (j && !comNoticia.has(j.clube_id) && !situacao.has(id))
       situacao.set(id, { status: "provavel", motivo: "Titular no último jogo" });
