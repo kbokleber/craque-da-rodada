@@ -108,6 +108,9 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
           camp.id,
           "pontuacao",
           async () => {
+            // placares finais antes de pontuar: o técnico é pontuado pelo resultado do jogo, e o calendário
+            // completo só vem de 15 em 15 minutos com jogo rolando
+            if (real) await sincronizarCalendario(camp, true);
             const { error } = await db.rpc("pontuar_rodada_sistema", { p_numero: rodada.numero, p_campeonato: camp.id });
             if (error) throw new Error(error.message);
             return { rodada: rodada.numero };
