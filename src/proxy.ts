@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { temSenha } from "./lib/senha";
 
 const ROTAS_PUBLICAS = ["/login", "/auth", "/convite", "/api/sincronizar"];
 
@@ -29,10 +30,25 @@ async function proxyInterno(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims.sub;
 
-  const publica = ROTAS_PUBLICAS.some((r) => request.nextUrl.pathname.startsWith(r));
+  const caminho = request.nextUrl.pathname;
+  const publica = ROTAS_PUBLICAS.some((r) => caminho.startsWith(r));
+  const base = process.env.SITE_URL ?? request.nextUrl.origin;
   if (!user && !publica) {
-    const base = process.env.SITE_URL ?? request.nextUrl.origin;
     return NextResponse.redirect(new URL("/login", base));
+  }
+
+  // Quem entrou pelo link do e-mail e ainda não tem senha cria a senha antes de seguir
+  // (vale também para quem já usava o app antes do login com senha).
+  // Só em navegação (GET) de páginas: ações de formulário e APIs passam direto.
+  if (
+    user &&
+    !publica &&
+    request.method === "GET" &&
+    !caminho.startsWith("/senha") &&
+    !caminho.startsWith("/api") &&
+    !temSenha(data?.claims.user_metadata)
+  ) {
+    return NextResponse.redirect(new URL("/senha", base));
   }
 
   return response;

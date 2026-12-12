@@ -33,11 +33,15 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/login">["s
 
   return (
     <>
-      {convite && <p className="text-sm text-verde">✓ Convite reconhecido. Digite seu e-mail para entrar na liga.</p>}
+      {convite && (
+        <p className="text-sm text-verde">
+          ✓ Convite reconhecido. Digite seu e-mail para receber o link do primeiro acesso.
+        </p>
+      )}
       {erro && (
         <p className="text-sm text-red-400" role="alert">
-          Esse link de acesso não funcionou aqui (ele já foi usado, venceu ou foi aberto em outro navegador). Peça um
-          novo link abaixo, neste mesmo navegador.
+          Esse link de acesso não funcionou aqui (ele já foi usado, venceu ou foi aberto em outro navegador). Se já tem
+          senha, entre com ela; se não, peça um novo link neste mesmo navegador.
         </p>
       )}
       <FormLogin convite={convite} />
