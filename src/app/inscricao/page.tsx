@@ -4,6 +4,7 @@ import { exigirCadastrado } from "@/lib/sessao";
 import { BotaoSair } from "@/components/BotaoSair";
 import { Carregando } from "@/components/Carregando";
 import type { Liga } from "@/lib/dados";
+import { ConvitesLiga } from "@/components/ConvitesLiga";
 
 export default function InscricaoPage() {
   return (
@@ -35,6 +36,9 @@ async function Conteudo() {
           Faça o Pix da inscrição e aguarde o admin conferir. Assim que ele liberar, o app abre para você.
         </p>
       </div>
+
+      {/* convite para outra liga (ex.: uma grátis) não depende de pagar esta */}
+      <ConvitesLiga supabase={supabase} />
 
       {pendentes.map((l) => (
         <div key={l.id} className="cartao space-y-3">

@@ -8,6 +8,7 @@ import { dataHora, moeda, pontos } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
 import { NomeTime, nomeEhDoEmail } from "@/components/NomeTime";
+import { ConvitesLiga } from "@/components/ConvitesLiga";
 
 export default function Inicio() {
   return (
@@ -56,6 +57,8 @@ async function Painel() {
           <p className="text-sm text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>
         </div>
       </header>
+
+      <ConvitesLiga supabase={supabase} />
 
       {nomeEhDoEmail(perfil.nome, perfil.email) && (
         <Link href="/perfil" className="cartao block border-destaque text-sm">

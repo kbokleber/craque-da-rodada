@@ -9,6 +9,7 @@ import { CamposLiga } from "@/components/CamposLiga";
 import { LinkConvite } from "@/components/LinkConvite";
 import { excluirLiga, gerarNovoConvite, marcarPagamento, removerDaLiga, salvarLiga } from "../../actions";
 import { NomeTime } from "@/components/NomeTime";
+import { ConvidarCadastrados } from "./ConvidarCadastrados";
 
 export default function AdminLiga({ params }: PageProps<"/admin/ligas/[id]">) {
   return (
@@ -39,6 +40,16 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
     .select("usuario_id, inscricao_paga, perfis(email, nome, nome_time)")
     .eq("liga_id", id)
     .order("entrou_em");
+  const [{ data: perfis }, { data: convites }] = await Promise.all([
+    supabase.from("perfis").select("id, nome, nome_time, email").order("nome"),
+    supabase.from("liga_convites").select("usuario_id").eq("liga_id", id),
+  ]);
+  const naLiga = new Set(((data ?? []) as { usuario_id: string }[]).map((m) => m.usuario_id));
+  const convidados = new Set((convites ?? []).map((c) => c.usuario_id as string));
+  const foraDaLiga = ((perfis ?? []) as { id: string; nome: string; nome_time: string | null; email: string }[])
+    .filter((p) => !naLiga.has(p.id))
+    .map((p) => ({ ...p, convidado: convidados.has(p.id) }))
+    .sort((a, b) => Number(b.convidado) - Number(a.convidado));
   const cobra = Number(liga.taxa_inscricao) > 0;
   const membros = ((data ?? []) as unknown as Membro[]).sort(
     (a, b) => Number(cobra && !b.inscricao_paga) - Number(cobra && !a.inscricao_paga),
@@ -70,6 +81,15 @@ async function Conteudo({ params }: { params: PageProps<"/admin/ligas/[id]">["pa
             Gerar link novo
           </BotaoAcao>
         </div>
+      </section>
+
+      <section className="cartao">
+        <h3 className="mb-1 font-bold">Convidar quem já joga</h3>
+        <p className="mb-3 text-xs opacity-70">
+          Quem já tem conta no app recebe o convite na tela inicial e entra com um toque em Aceitar
+          {cobra ? ", ficando aguardando você conferir o Pix" : ""}.
+        </p>
+        <ConvidarCadastrados ligaId={id} pessoas={foraDaLiga} />
       </section>
 
       <section className="cartao">
