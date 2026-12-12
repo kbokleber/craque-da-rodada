@@ -24,7 +24,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
   const rodadaSel = typeof sp.rodada === "string" ? Number(sp.rodada) : null;
 
   const ligaSel = ligas.find((l) => String(l.id) === sp.liga) ?? ligas[0];
-  if (!ligaSel) return <p className="cartao mt-6 text-center">Você ainda não está em nenhuma liga.</p>;
+  if (!ligaSel)
+    return (
+      <p className="cartao mt-6 text-center">
+        Você ainda não está em nenhuma liga deste campeonato. <Link href="/ligas" className="underline">Minhas ligas</Link>
+      </p>
+    );
   const [{ data: membros }, { data: rodadas }] = await Promise.all([
     supabase.from("ranking_liga").select("usuario_id").eq("liga_id", ligaSel.id),
     supabase
@@ -76,7 +81,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
 
   return (
     <div>
-      <h1 className="titulo">Classificação</h1>
+      <div className="flex items-baseline justify-between">
+        <h1 className="titulo">Classificação</h1>
+        <Link href="/ligas" className="text-sm underline opacity-80">
+          Minhas ligas
+        </Link>
+      </div>
       {ligas.length > 1 && (
         <div className="mb-3 flex flex-wrap gap-2">
           {ligas.map((l) => (

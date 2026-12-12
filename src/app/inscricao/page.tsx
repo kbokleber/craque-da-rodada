@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { exigirCadastrado } from "@/lib/sessao";
@@ -59,6 +60,9 @@ async function Conteudo() {
         </div>
       ))}
 
+      <Link href="/ligas" className="botao-sec w-full">
+        Tenho convite para outra liga
+      </Link>
       <a href="/inscricao" className="botao-sec w-full">
         Já paguei, verificar de novo
       </a>

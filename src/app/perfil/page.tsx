@@ -27,6 +27,10 @@ async function Conteudo() {
   return (
     <div className="space-y-4">
       <h1 className="titulo">Meu time</h1>
+      <Link href="/ligas" className="cartao block text-sm">
+        🏆 <strong>Minhas ligas</strong>
+        <span className="block text-xs opacity-70">Ver suas ligas, aceitar convites ou usar um convite que você recebeu</span>
+      </Link>
       <div className="cartao text-sm">
         <p>{perfil.email}</p>
         <p className="text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>

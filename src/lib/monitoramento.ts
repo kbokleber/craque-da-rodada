@@ -26,9 +26,9 @@ const TIPOS_DE_ROTA = new Set(["render", "route", "action", "middleware", "proxy
 const NIVEIS = new Set(["fatal", "error", "warning"]);
 // Rotas do app (formato de padrão, nunca o endereço real). Qualquer outra vira "outra".
 const ROTAS = new Set([
-  "/", "/admin", "/admin/jogadores", "/admin/ligas", "/admin/ligas/[id]", "/admin/logs", "/admin/membros", "/admin/rodadas",
+  "/", "/admin", "/admin/jogadores", "/admin/ligas", "/admin/logs", "/admin/membros", "/admin/rodadas",
   "/admin/scouts", "/admin/testes", "/api/saude", "/api/sincronizar", "/auth/callback", "/auth/sem-convite", "/campeonato/[id]",
-  "/cadastro", "/convite/[codigo]", "/escalar", "/inscricao", "/login", "/perfil", "/pontuacao", "/proxy", "/ranking", "/regras",
+  "/cadastro", "/convite/[codigo]", "/escalar", "/inscricao", "/ligas", "/ligas/[id]", "/ligas/nova", "/login", "/perfil", "/pontuacao", "/proxy", "/ranking", "/regras",
 ]);
 
 const VERSAO = /^[\w.@+-]{1,80}$/;
