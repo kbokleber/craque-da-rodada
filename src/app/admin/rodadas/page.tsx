@@ -5,7 +5,7 @@ import { dataHora, type Rodada } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { abrirRodada, fecharRodada, pontuarRodada, salvarCalendario, sincronizarAgora } from "../actions";
+import { fecharRodada, pontuarRodada, salvarCalendario, sincronizarAgora } from "../actions";
 
 export default function AdminRodadas() {
   return (
@@ -24,7 +24,6 @@ async function Conteudo() {
     .eq("campeonato_id", camp)
     .order("numero", { ascending: false })
     .returns<Rodada[]>();
-  const proxima = (rodadas?.[0]?.numero ?? 0) + 1;
 
   return (
     <div className="space-y-6">
@@ -63,23 +62,6 @@ async function Conteudo() {
       </section>
 
       <section className="cartao">
-        <h2 className="mb-1 font-bold">Abrir mercado manualmente</h2>
-        <p className="mb-3 text-xs opacity-70">
-          Abrir uma rodada fecha a que estiver aberta. No horário de fechamento ninguém consegue mais mexer no time.
-        </p>
-        <FormAcao acao={abrirRodada} botao="Abrir mercado">
-          <label className="block text-sm">
-            Rodada
-            <input name="numero" type="number" min={1} max={38} defaultValue={proxima} className="campo mt-1" />
-          </label>
-          <label className="block text-sm">
-            Fecha em (horário de Brasília). Em branco = usa o horário calculado pelos jogos.
-            <input name="fecha_em" type="datetime-local" className="campo mt-1" />
-          </label>
-        </FormAcao>
-      </section>
-
-      <section className="cartao">
         <h2 className="mb-1 font-bold">Rodadas</h2>
         <p className="mb-3 text-xs opacity-70">
           Tudo automático: mercado abre → fecha antes do 1º jogo → scouts chegam da API → rodada é pontuada quando o último jogo termina → próxima abre. Os botões abaixo servem só para forçar.
@@ -103,7 +85,7 @@ async function Conteudo() {
                 <BotaoAcao
                   acao={pontuarRodada.bind(null, r.numero)}
                   className="botao px-3 py-1.5 text-sm"
-                  confirmar="Pontuar a rodada? Confira se os scouts estão todos lançados. Isso não pode ser desfeito."
+                  confirmar="Pontuar a rodada? Confira se os scouts de todos os jogos já chegaram. Isso não pode ser desfeito."
                 >
                   Pontuar
                 </BotaoAcao>
