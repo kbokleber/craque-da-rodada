@@ -62,9 +62,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
 
       <section className="cartao">
         <h2 className="mb-2 font-semibold">Fotos dos atletas</h2>
+        <p className="mb-2 text-xs opacity-70">
+          Busca as fotos dos atletas do campeonato selecionado. De onde vem a foto:
+        </p>
+        <ul className="mb-2 list-disc pl-5 text-xs opacity-70">
+          <li>Brasileirão: elenco de cada clube na API-Football (1 consulta por clube com atleta sem foto)</li>
+          <li>Premier League: Fantasy Premier League e, para quem faltar, API-Football</li>
+          <li>Quem ainda faltar, em qualquer campeonato: ESPN</li>
+        </ul>
         <p className="mb-3 text-xs opacity-70">
-          Busca a foto de cada atleta no Fantasy (Premier League), no elenco da API-Football (1 consulta por clube sem
-          foto) e, para quem faltar, na ESPN. Roda sozinho uma vez por dia; quem não tem foto em lugar nenhum aparece com o escudo.
+          Roda sozinho uma vez por dia e logo depois de cada importação de elencos, então não precisa clicar. Quem não
+          tem foto em lugar nenhum aparece com o escudo do clube.
         </p>
         <BotaoAcao acao={atualizarFotosAdmin} className="botao w-full">
           Atualizar fotos
