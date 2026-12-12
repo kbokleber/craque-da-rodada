@@ -26,6 +26,7 @@ type TimeEspn = {
 type Evento = {
   id: string;
   date: string;
+  season?: { year?: number };
   competitions: {
     status: { type: { name: string; completed: boolean; state: string } };
     competitors: { homeAway: "home" | "away"; score?: string; team: TimeEspn }[];
@@ -212,19 +213,36 @@ async function mapearClubes(ctx: Contexto, eventos: Evento[]) {
   return porEspn;
 }
 
-/** Filtro de datas da temporada na ESPN: o ano (Brasileirão) ou de julho a junho (europeu). */
-function datasDaTemporada(camp: Pick<Campeonato, "virada_ano">, temporada: number) {
-  return camp.virada_ano ? `${temporada}0701-${temporada + 1}0630` : String(temporada);
+/**
+ * Todos os jogos de uma temporada na ESPN. A ESPN não aceita mais intervalo de datas no /scoreboard (responde 400),
+ * só o ano: no Brasileirão basta o ano da temporada; no europeu (agosto a maio) junta os 2 anos e fica com os jogos
+ * da temporada pedida (o ano de 2026 traz o fim de 2025-26 e o começo de 2026-27).
+ */
+async function eventosDaTemporada(base: string, viradaAno: boolean, temporada: number) {
+  if (!viradaAno) {
+    const r = await get<{ events?: Evento[] }>(`/scoreboard?dates=${temporada}&limit=500`, base);
+    return r.events ?? [];
+  }
+  const [a, b] = await Promise.all(
+    [temporada, temporada + 1].map((ano) => get<{ events?: Evento[] }>(`/scoreboard?dates=${ano}&limit=500`, base)),
+  );
+  const inicio = Date.parse(`${temporada}-07-01T00:00:00Z`);
+  const fim = Date.parse(`${temporada + 1}-07-01T00:00:00Z`);
+  const vistos = new Set<string>();
+  return [...(a.events ?? []), ...(b.events ?? [])].filter((e) => {
+    if (vistos.has(e.id)) return false;
+    vistos.add(e.id);
+    if (e.season?.year != null) return e.season.year === temporada;
+    const t = Date.parse(e.date);
+    return t >= inicio && t < fim;
+  });
 }
 
-/** Todos os jogos da temporada na ESPN (1 consulta). */
+/** Todos os jogos da temporada do campeonato na ESPN. */
 async function jogosDaTemporada(ctx: Contexto) {
-  const r = await get<{ events?: Evento[] }>(
-    `/scoreboard?dates=${datasDaTemporada(ctx.camp, ctx.temporada)}&limit=500`,
-    ctx.base,
-  );
-  if (!r.events?.length) throw new ErroEspn(`A ESPN não tem jogos de ${ctx.camp.nome} ${ctx.temporada}.`);
-  return r.events;
+  const eventos = await eventosDaTemporada(ctx.base, ctx.camp.virada_ano, ctx.temporada);
+  if (!eventos.length) throw new ErroEspn(`A ESPN não tem jogos de ${ctx.camp.nome} ${ctx.temporada}.`);
+  return eventos;
 }
 
 // ------------------------------------------------------------------ posições e minutos
@@ -574,13 +592,10 @@ export type EstatisticaTemporada = {
  */
 export async function estatisticasDaTemporadaEspn(temporada: number, liga: string, viradaAno = false) {
   const base = baseDa(liga);
-  const r = await get<{ events?: Evento[] }>(
-    `/scoreboard?dates=${datasDaTemporada({ virada_ano: viradaAno }, temporada)}&limit=500`,
-    base,
-  );
+  const eventos = await eventosDaTemporada(base, viradaAno, temporada);
   const semSofrer = new Map<string, number>();
   const jogosTime = new Map<string, number>();
-  for (const e of r.events ?? []) {
+  for (const e of eventos) {
     const c = e.competitions[0];
     if (!c?.status.type.completed) continue;
     for (const t of c.competitors) {
