@@ -4,7 +4,7 @@ import { buscarScoutsRodada, importarElencos, temReserva } from "@/lib/fontes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { atualizarProvaveis, provaveisRecentes } from "@/lib/provaveis";
 import { campeonatosAtivos, type Campeonato } from "@/lib/campeonato";
-import { atualizarFotos, copiarFotos, resumoFotos } from "@/lib/fotos";
+import { atualizarFotos, copiarFotos, nomearTecnicos, resumoFotos } from "@/lib/fotos";
 import { comLog, registrarLog, type Registro } from "@/lib/logsAutomacao";
 
 /**
@@ -198,6 +198,30 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
     }
   } else {
     await pular("fotos", "Já atualizadas nas últimas 20 horas");
+    // técnico ainda sem nome (ex.: o limite do dia da API-Football acabou): tenta de novo 1 vez por hora,
+    // sem esperar a próxima atualização das fotos
+    if (new Date().getMinutes() < 5) {
+      const { count } = await db
+        .from("jogadores")
+        .select("id", { count: "exact", head: true })
+        .eq("campeonato_id", camp.id)
+        .eq("ativo", true)
+        .eq("posicao", "TEC")
+        .ilike("nome", "Técnico d%");
+      if (count) {
+        try {
+          await comLog(db, camp.id, "fotos", "técnicos", () => nomearTecnicos(db, camp), (r) => ({
+            resultado: r.nomeados || !r.erros.length ? ("sucesso" as const) : ("erro" as const),
+            resumo:
+              `Técnicos: ${r.comNome} de ${r.total} com nome` +
+              (r.nomeados ? ` (${r.nomeados} atualizados)` : "") +
+              (r.erros.length ? `; falhou ${r.erros.slice(0, 3).join("; ")}` : ""),
+          }));
+        } catch {
+          // já ficou no log; a sincronização segue
+        }
+      }
+    }
   }
   // fotos da API-Football vão para o nosso Storage aos poucos (o servidor de imagens dela limita o navegador)
   let copia = null;
