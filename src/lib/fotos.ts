@@ -467,7 +467,8 @@ export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
       continue;
     }
     const mudou = achado.nome !== t.nome;
-    const foto = achado.foto ?? (mudou ? null : t.foto_url);
+    // mesmo técnico: fica com a foto já gravada (pode ser a cópia no nosso Storage)
+    const foto = mudou ? achado.foto : (t.foto_url ?? achado.foto);
     const { error: e } = await db.from("jogadores").update({ nome: achado.nome, foto_url: foto, foto_verificada_em: quando }).eq("id", t.id);
     if (e) {
       erros.push(`${t.clubes.nome}: ${e.message}`);
