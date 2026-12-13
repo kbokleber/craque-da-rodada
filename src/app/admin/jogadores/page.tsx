@@ -46,7 +46,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
         <h2 className="mb-1 font-bold">Importar elencos da API · {campeonato?.nome}</h2>
         <p className="mb-3 text-xs opacity-70">
           Busca os elencos atuais dos 20 clubes na ESPN (grátis). Laterais são reconhecidos pelo último jogo de cada time.
-          A ESPN não informa técnico: cada clube ganha um &quot;Técnico do clube&quot;, que pontua pelo resultado. Pode rodar
+          A ESPN não informa técnico: cada clube ganha um técnico, que recebe o nome de verdade em &quot;Atualizar fotos&quot; (Fantasy Premier League ou API-Football). Pode rodar
           de novo quando quiser para trazer contratações; preços de quem já existe não são alterados.
           Quem ainda não jogou na temporada (a base) fica fora do mercado até entrar em campo.
         </p>
