@@ -246,7 +246,7 @@ export function precosTecnicos(atletas: { clube_id: number; preco: number }[], c
  */
 export async function precificarTecnicos(campeonatoId: number) {
   const db = createAdminClient();
-  const [{ data: atletas, error }, { data: tecnicos }] = await Promise.all([
+  const [{ data: atletas, error }, { data: tecnicos }, { data: ativos }] = await Promise.all([
     db
       .from("jogadores")
       .select("clube_id, preco")
@@ -255,12 +255,14 @@ export async function precificarTecnicos(campeonatoId: number) {
       .neq("posicao", "TEC")
       .range(0, 4999),
     db.from("jogadores").select("id, clube_id").eq("campeonato_id", campeonatoId).eq("posicao", "TEC"),
+    // só os clubes do campeonato desta temporada (como no mercado): rebaixado não entra na proporção
+    db.from("clubes").select("id").eq("campeonato_id", campeonatoId).eq("ativo", true),
   ]);
   if (error) throw new Error(error.message);
   const lista = (tecnicos ?? []) as { id: number; clube_id: number }[];
   const precos = precosTecnicos(
     ((atletas ?? []) as { clube_id: number; preco: number | string }[]).map((a) => ({ clube_id: a.clube_id, preco: Number(a.preco) })),
-    [...new Set(lista.map((t) => t.clube_id))],
+    (ativos ?? []).map((c) => c.id as number),
   );
   for (const t of lista) {
     const p = precos.get(t.clube_id);
