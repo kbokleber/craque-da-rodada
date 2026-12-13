@@ -199,6 +199,9 @@ export async function definirPrecosIniciaisAdmin(): Promise<Resultado> {
       `Preços de ${r.jogadores} atletas pela temporada ${r.temporadaBase}: ${r.comHistorico} pelo desempenho, ` +
         `${r.pelaIa} pela relevância (IA), o resto pela média da posição. ` +
         `De F$ ${r.menor.toFixed(2)} a F$ ${r.maior.toFixed(2)} (mediana F$ ${r.mediana.toFixed(2)}).` +
+        (r.tecnicos?.tecnicos
+          ? ` Técnicos pela força do elenco: de F$ ${r.tecnicos.menor.toFixed(2)} a F$ ${r.tecnicos.maior.toFixed(2)}.`
+          : "") +
         (r.avisos.length ? ` IA indisponível: ${r.avisos[0]}` : ""),
     );
   } catch (e) {

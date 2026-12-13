@@ -12,6 +12,9 @@ import { lerCampeonato, temporadaEfetiva, type Campeonato } from "@/lib/campeona
 // 3. Preço = 2 + 2,2 × pontos por jogo, entre F$ 2 e F$ 20, de meio em meio.
 // 4. Sem histórico no Brasileirão (veio de fora, base): a IA (Gemini, grátis) dá uma nota de relevância de 1 a 5
 //    pela carreira do atleta (outras ligas, seleção). Sem IA, fica com o preço médio da posição.
+// 5. Técnico: pontua pela média dos atletas do clube, então o preço vem da força do elenco: média dos 11 atletas
+//    mais caros do clube. O técnico do elenco mais forte começa em F$ 14, o do mais fraco em F$ 4, e os outros
+//    no meio, na proporção.
 
 const MINIMO = 2;
 const MAXIMO = 20;
@@ -84,7 +87,7 @@ Responda SOMENTE com JSON: {"notas": [{"nome": "nome exatamente como na lista", 
 
 /**
  * Define o preço de todos os atletas pela temporada anterior. Só antes de a temporada começar
- * (nenhuma rodada pontuada), ou no modo de teste. Técnicos ficam com o preço inicial padrão.
+ * (nenhuma rodada pontuada), ou no modo de teste. Depois, os técnicos pela força do elenco (precificarTecnicos).
  * Com `somente`, calcula só esses atletas (reforços da janela de transferências), a qualquer momento.
  */
 export async function definirPrecosIniciais(campeonatoId: number, somente?: number[]) {
@@ -97,7 +100,7 @@ export async function definirPrecosIniciais(campeonatoId: number, somente?: numb
 
   const alvo = somente ? new Set(somente) : null;
   // na reprise o cálculo completo roda logo depois da importação: não precisa precificar os novos aqui
-  if (alvo && (alvo.size === 0 || modoTeste)) return { temporadaBase: 0, jogadores: 0, comHistorico: 0, pelaIa: 0, menor: 0, mediana: 0, maior: 0, avisos: [] };
+  if (alvo && (alvo.size === 0 || modoTeste)) return { temporadaBase: 0, jogadores: 0, comHistorico: 0, pelaIa: 0, menor: 0, mediana: 0, maior: 0, avisos: [], tecnicos: null };
   if (!modoTeste && !alvo) {
     const { count } = await db
       .from("rodadas")
@@ -197,7 +200,9 @@ export async function definirPrecosIniciais(campeonatoId: number, somente?: numb
   }
 
   const valores = [...precos.values()].sort((x, y) => x - y);
+  const tecnicos = alvo ? null : await precificarTecnicos(camp.id);
   return {
+    tecnicos,
     temporadaBase: anterior,
     jogadores: precos.size,
     comHistorico: [...precos.keys()].filter((id) => porJogo.has(id)).length,
@@ -207,4 +212,62 @@ export async function definirPrecosIniciais(campeonatoId: number, somente?: numb
     maior: valores[valores.length - 1] ?? 0,
     avisos,
   };
+}
+
+const TECNICO_MINIMO = 4;
+const TECNICO_MAXIMO = 14;
+const TITULARES = 11;
+
+/** Preço de cada técnico pela força do clube (média dos `TITULARES` atletas mais caros), na proporção entre os clubes. */
+export function precosTecnicos(atletas: { clube_id: number; preco: number }[], clubes: number[]) {
+  const forca = new Map<number, number>();
+  for (const c of clubes) {
+    const top = atletas
+      .filter((a) => a.clube_id === c)
+      .map((a) => a.preco)
+      .sort((x, y) => y - x)
+      .slice(0, TITULARES);
+    if (top.length) forca.set(c, top.reduce((x, y) => x + y, 0) / top.length);
+  }
+  const valores = [...forca.values()];
+  const menor = Math.min(...valores);
+  const maior = Math.max(...valores);
+  const saida = new Map<number, number>();
+  for (const [c, f] of forca) {
+    const proporcao = maior > menor ? (f - menor) / (maior - menor) : 0.5;
+    saida.set(c, Math.round((TECNICO_MINIMO + proporcao * (TECNICO_MAXIMO - TECNICO_MINIMO)) * 2) / 2);
+  }
+  return saida;
+}
+
+/**
+ * Preço dos técnicos pela força do elenco (precisa dos preços dos atletas já definidos). Roda junto com os preços
+ * iniciais; clube sem atletas fica com o preço que já tem.
+ */
+export async function precificarTecnicos(campeonatoId: number) {
+  const db = createAdminClient();
+  const [{ data: atletas, error }, { data: tecnicos }] = await Promise.all([
+    db
+      .from("jogadores")
+      .select("clube_id, preco")
+      .eq("campeonato_id", campeonatoId)
+      .eq("ativo", true)
+      .neq("posicao", "TEC")
+      .range(0, 4999),
+    db.from("jogadores").select("id, clube_id").eq("campeonato_id", campeonatoId).eq("posicao", "TEC"),
+  ]);
+  if (error) throw new Error(error.message);
+  const lista = (tecnicos ?? []) as { id: number; clube_id: number }[];
+  const precos = precosTecnicos(
+    ((atletas ?? []) as { clube_id: number; preco: number | string }[]).map((a) => ({ clube_id: a.clube_id, preco: Number(a.preco) })),
+    [...new Set(lista.map((t) => t.clube_id))],
+  );
+  for (const t of lista) {
+    const p = precos.get(t.clube_id);
+    if (p === undefined) continue;
+    const { error: e } = await db.from("jogadores").update({ preco: p }).eq("id", t.id);
+    if (e) throw new Error(e.message);
+  }
+  const valores = [...precos.values()];
+  return { tecnicos: precos.size, menor: valores.length ? Math.min(...valores) : 0, maior: valores.length ? Math.max(...valores) : 0 };
 }
