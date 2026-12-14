@@ -25,14 +25,26 @@ async function Conteudo() {
       .order("nome")
       .returns<Patrocinador[]>(),
     supabase.from("ligas").select("id, nome").order("nome").returns<{ id: number; nome: string }[]>(),
-    supabase.from("liga_membros").select("patrocinador_id").not("patrocinador_id", "is", null),
+    supabase
+      .from("liga_membros")
+      .select("patrocinador_id, liga_id, perfis(nome, nome_time)")
+      .not("patrocinador_id", "is", null)
+      .returns<{ patrocinador_id: number; liga_id: number; perfis: { nome: string; nome_time: string } | null }[]>(),
   ]);
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar a migração 0035_patrocinios.sql no Supabase.</p>;
   }
   const nomeLiga = new Map((ligas ?? []).map((l) => [l.id, l.nome]));
-  const times = new Map<number, number>();
-  for (const u of usos ?? []) times.set(u.patrocinador_id, (times.get(u.patrocinador_id) ?? 0) + 1);
+  // quem escolheu cada patrocinador, separado por liga: patrocinador -> liga -> times
+  const times = new Map<number, Map<number, { time: string; dono: string }[]>>();
+  for (const u of usos ?? []) {
+    const porLiga = times.get(u.patrocinador_id) ?? new Map<number, { time: string; dono: string }[]>();
+    const lista = porLiga.get(u.liga_id) ?? [];
+    lista.push({ time: u.perfis?.nome_time || "Sem nome", dono: u.perfis?.nome ?? "" });
+    porLiga.set(u.liga_id, lista);
+    times.set(u.patrocinador_id, porLiga);
+  }
+  const total = (id: number) => [...(times.get(id)?.values() ?? [])].reduce((n, l) => n + l.length, 0);
 
   return (
     <div className="space-y-4">
@@ -49,19 +61,19 @@ async function Conteudo() {
       <ul className="cartao divide-y divide-borda p-0">
         {(patrocinadores ?? []).map((p) => (
           <li key={p.id} className="px-4 py-3">
-          <div className={`flex items-center gap-3 ${p.ativo || p.padrao ? "" : "opacity-50"}`}>
+          <div className={`flex flex-wrap items-center gap-3 ${p.ativo || p.padrao ? "" : "opacity-50"}`}>
             <span className="flex h-12 w-20 shrink-0 items-center justify-center rounded-lg bg-white p-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.logo_url} alt="" className="max-h-full max-w-full object-contain" />
             </span>
-            <div className="min-w-0 flex-1 text-sm">
-              <div className="truncate font-semibold">
+            <div className="min-w-0 flex-1 basis-40 text-sm">
+              <div className="font-semibold">
                 {p.nome}
                 {p.padrao && <span className="ml-2 rounded bg-destaque px-1.5 text-xs text-black">padrão</span>}
               </div>
               <div className="text-xs opacity-70">
                 {p.liga_id ? `Só na liga ${nomeLiga.get(p.liga_id) ?? p.liga_id}` : "Todas as ligas"} ·{" "}
-                {times.get(p.id) ?? 0} times
+                {total(p.id)} {total(p.id) === 1 ? "time" : "times"}
                 {p.link && (
                   <>
                     {" · "}
@@ -87,6 +99,34 @@ async function Conteudo() {
               </div>
             )}
           </div>
+          {total(p.id) > 0 && (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-xs underline opacity-80">
+                Ver os times que escolheram ({total(p.id)})
+              </summary>
+              <div className="mt-2 space-y-2">
+                {[...(times.get(p.id) ?? new Map()).entries()]
+                  .sort(([a], [b]) => (nomeLiga.get(a) ?? "").localeCompare(nomeLiga.get(b) ?? ""))
+                  .map(([ligaId, lista]) => (
+                    <div key={ligaId}>
+                      <div className="text-xs font-semibold opacity-80">
+                        🏆 {nomeLiga.get(ligaId) ?? `Liga ${ligaId}`} ({lista.length})
+                      </div>
+                      <ul className="ml-4 list-disc text-xs">
+                        {[...lista]
+                          .sort((a, b) => a.time.localeCompare(b.time))
+                          .map((t, i) => (
+                            <li key={i}>
+                              {t.time}
+                              {t.dono && <span className="opacity-60"> · {t.dono}</span>}
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  ))}
+              </div>
+            </details>
+          )}
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer text-xs underline opacity-80">Editar ou trocar a logo</summary>
             <FormAcao acao={editarPatrocinador} botao="Salvar" className="mt-2 space-y-3">
