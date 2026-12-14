@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { exigirAdmin } from "@/lib/sessao";
+import { AvisoPagamentos } from "@/components/AvisoPagamentos";
 
 const ABAS = [
   { href: "/admin/ligas", rotulo: "Ligas" },
@@ -8,6 +11,7 @@ const ABAS = [
   { href: "/admin/jogadores", rotulo: "Jogadores" },
   { href: "/admin/scouts", rotulo: "Scouts" },
   { href: "/admin/testes", rotulo: "Testes" },
+  { href: "/admin/pagamentos", rotulo: "Pagamentos" },
   { href: "/admin/patrocinadores", rotulo: "Patrocinadores" },
   { href: "/admin/camisas", rotulo: "Camisas" },
   { href: "/admin/logs", rotulo: "Logs" },
@@ -24,7 +28,19 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           </Link>
         ))}
       </nav>
+      <Suspense fallback={null}>
+        <Aviso />
+      </Suspense>
       {children}
+    </div>
+  );
+}
+
+async function Aviso() {
+  const { supabase } = await exigirAdmin();
+  return (
+    <div className="mb-4">
+      <AvisoPagamentos supabase={supabase} />
     </div>
   );
 }

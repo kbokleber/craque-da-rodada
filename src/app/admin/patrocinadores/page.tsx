@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
 import type { Patrocinador } from "@/lib/futebol";
@@ -38,7 +39,11 @@ async function Conteudo() {
       <div className="cartao text-sm">
         Empresas que aparecem no peito da camisa. Quem entra numa liga escolhe uma delas; a{" "}
         <strong>{patrocinadores?.find((p) => p.padrao)?.nome ?? "padrão"}</strong> sempre está na lista. Desativar tira
-        da lista de escolha, mas quem já escolheu continua com a logo.
+        da lista de escolha, mas quem já escolheu continua com a logo. Empresas podem se cadastrar e pagar sozinhas em{" "}
+        <Link href="/patrocinar" className="underline">
+          /patrocinar
+        </Link>{" "}
+        (a logo só entra depois que você confirmar o PIX em Pagamentos).
       </div>
 
       <ul className="cartao divide-y divide-borda p-0">

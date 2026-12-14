@@ -83,7 +83,7 @@ async function Conteudo() {
           {noLimite === true
             ? "Sem o PRO você participa de 1 liga, e já está em uma. Por isso não dá para criar outra."
             : "Sem o PRO você participa de 1 liga: a que você criar ou a que entrar por convite."}{" "}
-          <span className="text-sky-400">⭐ Com o PRO, em quantas ligas quiser.</span>
+          <Link href="/pro" className="text-sky-400 underline">⭐ Com o PRO, em quantas ligas quiser.</Link>
         </p>
       )}
 
