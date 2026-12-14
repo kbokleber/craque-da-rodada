@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { validarTamanhoLogo } from "@/components/CampoLogo";
 import { Camisa } from "@/components/Camisa";
 import { pedirPatrocinio } from "./actions";
 
@@ -43,7 +44,7 @@ export function FormPatrocinio() {
           />
         </label>
         <label className="block text-sm">
-          Logo (PNG, JPG ou WEBP, até 900 KB). Fundo branco ou de uma cor só é removido automaticamente; foto de fundo não.
+          Logo (PNG, JPG ou WEBP, até 5 MB). Fundo branco ou de uma cor só é removido automaticamente; foto de fundo não.
           <input
             name="logo"
             type="file"
@@ -51,7 +52,7 @@ export function FormPatrocinio() {
             className="campo mt-1"
             required
             onChange={(e) => {
-              const arquivo = e.target.files?.[0];
+              const arquivo = validarTamanhoLogo(e.currentTarget) ? e.target.files?.[0] : undefined;
               setLogo(arquivo ? URL.createObjectURL(arquivo) : null);
             }}
           />

@@ -8,7 +8,7 @@ import { prepararLogo } from "@/lib/logo";
 const BUCKET = "patrocinadores";
 // SVG não: a logo vem de qualquer pessoa (página pública)
 const TIPOS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-const TAMANHO_MAX = 900 * 1024;
+const TAMANHO_MAX = 5 * 1024 * 1024;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,7 +45,7 @@ export async function pedirPatrocinio(_: string | null, form: FormData): Promise
   if (link === null) return "Confira o site (ex.: www.empresa.com.br).";
   if (!(logo instanceof File) || logo.size === 0) return "Envie a logo da empresa.";
   if (!TIPOS[logo.type]) return "A logo precisa ser PNG, JPG ou WEBP.";
-  if (logo.size > TAMANHO_MAX) return "A logo pode ter até 900 KB.";
+  if (logo.size > TAMANHO_MAX) return "A logo pode ter até 5 MB.";
 
   // tira o fundo liso (branco ou de uma cor só) para a logo ficar estampada direto na camisa
   let png: Buffer;

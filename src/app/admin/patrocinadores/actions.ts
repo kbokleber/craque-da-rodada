@@ -13,7 +13,7 @@ const TIPOS: Record<string, string> = {
   "image/webp": "webp",
   "image/svg+xml": "svg",
 };
-const TAMANHO_MAX = 900 * 1024;
+const TAMANHO_MAX = 5 * 1024 * 1024;
 
 const ok = (mensagem: string): Resultado => ({ ok: true, mensagem });
 const erro = (mensagem: string): Resultado => ({ ok: false, mensagem });
@@ -38,7 +38,7 @@ function limparLink(v: FormDataEntryValue | null) {
 async function enviarLogo(logo: File): Promise<{ url: string; caminho: string } | string> {
   const ext = TIPOS[logo.type];
   if (!ext) return "A logo precisa ser PNG, JPG, WEBP ou SVG.";
-  if (logo.size > TAMANHO_MAX) return "A logo pode ter até 900 KB.";
+  if (logo.size > TAMANHO_MAX) return "A logo pode ter até 5 MB.";
   let arquivo: Blob | Buffer = logo;
   let tipo = logo.type;
   let extensao = ext;
