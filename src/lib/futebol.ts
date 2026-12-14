@@ -127,6 +127,18 @@ export const MODELOS_CAMISA: { id: ModeloCamisa; nome: string }[] = [
 ];
 export const CAMISA_PADRAO: Camisa = { modelo: "lisa", cor1: "#16a34a", cor2: "#ffffff" };
 
+/** Patrocinador que vai no peito da camisa (cadastrado pelo admin). liga_id vazio = vale para todas as ligas. */
+export type Patrocinador = {
+  id: number;
+  nome: string;
+  logo_url: string;
+  link: string;
+  liga_id: number | null;
+  padrao: boolean;
+  ativo: boolean;
+  valido_ate: string | null;
+};
+
 export type FormatoEscudo = "classico" | "moderno" | "redondo" | "europeu";
 export type PadraoEscudo = "liso" | "listras" | "faixa" | "diagonal" | "metade";
 export type SimboloEscudo = "estrela" | "bola" | "coroa" | "raio" | "trofeu" | "sigla";

@@ -40,14 +40,35 @@ export const carregarSessao = cache(async () => {
   return { supabase, user, dados };
 });
 
+/** Primeira liga em que a pessoa ainda não escolheu o patrocínio (ou null). */
+const ligaPendenteDeUniforme = cache(async (supabase: Awaited<ReturnType<typeof createClient>>, usuarioId: string) => {
+  const { data, error } = await supabase
+    .from("liga_membros")
+    .select("liga_id")
+    .eq("usuario_id", usuarioId)
+    .is("patrocinador_id", null)
+    .order("entrou_em")
+    .limit(1)
+    .maybeSingle<{ liga_id: number }>();
+  // sem a migração 0035 a coluna não existe: segue sem pedir
+  if (error) return null;
+  return data?.liga_id ?? null;
+});
+
 /** Usuário logado e convidado, mesmo com inscrição pendente. */
-export async function exigirCadastrado({ permitirSemTime = false } = {}) {
+export async function exigirCadastrado({ permitirSemTime = false, permitirSemUniforme = false } = {}) {
   const { supabase, user, dados } = await carregarSessao();
   if (!user) redirect("/login");
   const perfil = dados?.perfil;
   if (!dados || !perfil) redirect("/auth/sem-convite");
   // primeiro acesso: monta o time antes de qualquer coisa
   if (!perfil.nome_time && !permitirSemTime) redirect("/cadastro");
+  // entrou numa liga (criando, por convite ou com ela já andando) e ainda não escolheu o patrocínio:
+  // passa pela tela do uniforme (camisa, escudo e patrocínio) antes de qualquer coisa
+  if (perfil.nome_time && !permitirSemUniforme) {
+    const ligaSemUniforme = await ligaPendenteDeUniforme(supabase, user.id);
+    if (ligaSemUniforme) redirect(`/ligas/${ligaSemUniforme}/uniforme`);
+  }
 
   // liberado = admin ou inscrição liberada em pelo menos uma liga
   const liberado = perfil.is_admin || dados.membro === true;
