@@ -5,7 +5,7 @@ import type { Patrocinador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { alternarPatrocinador, criarPatrocinador, excluirPatrocinador, tirarFundoDaLogo } from "./actions";
+import { alternarPatrocinador, criarPatrocinador, editarPatrocinador, excluirPatrocinador, tirarFundoDaLogo } from "./actions";
 
 export default function AdminPatrocinadores() {
   return (
@@ -48,7 +48,8 @@ async function Conteudo() {
 
       <ul className="cartao divide-y divide-borda p-0">
         {(patrocinadores ?? []).map((p) => (
-          <li key={p.id} className={`flex items-center gap-3 px-4 py-3 ${p.ativo || p.padrao ? "" : "opacity-50"}`}>
+          <li key={p.id} className="px-4 py-3">
+          <div className={`flex items-center gap-3 ${p.ativo || p.padrao ? "" : "opacity-50"}`}>
             <span className="flex h-12 w-20 shrink-0 items-center justify-center rounded-lg bg-white p-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.logo_url} alt="" className="max-h-full max-w-full object-contain" />
@@ -85,6 +86,38 @@ async function Conteudo() {
                 </BotaoAcao>
               </div>
             )}
+          </div>
+          <details className="mt-2 text-sm">
+            <summary className="cursor-pointer text-xs underline opacity-80">Editar ou trocar a logo</summary>
+            <FormAcao acao={editarPatrocinador} botao="Salvar" className="mt-2 space-y-3">
+              <input type="hidden" name="id" value={p.id} />
+              <label className="block">
+                Nome da empresa
+                <input name="nome" defaultValue={p.nome} className="campo mt-1" maxLength={60} required />
+              </label>
+              <label className="block">
+                Nova logo (opcional; o fundo branco ou de uma cor só é removido sozinho)
+                <input name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="campo mt-1" />
+              </label>
+              <label className="block">
+                Site ou Instagram
+                <input name="link" defaultValue={p.link} className="campo mt-1" />
+              </label>
+              {!p.padrao && (
+                <label className="block">
+                  Onde aparece
+                  <select name="liga" className="campo mt-1" defaultValue={p.liga_id ?? ""}>
+                    <option value="">Todas as ligas</option>
+                    {(ligas ?? []).map((l) => (
+                      <option key={l.id} value={l.id}>
+                        Só na liga {l.nome}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </FormAcao>
+          </details>
           </li>
         ))}
       </ul>

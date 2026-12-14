@@ -31,6 +31,82 @@ function limparLink(v: FormDataEntryValue | null) {
   }
 }
 
+/**
+ * Guarda a logo no Storage. PNG/JPG/WEBP: tira o fundo liso para ficar estampada direto na camisa
+ * (SVG vai como está). Grava com a chave de serviço: o bucket é só leitura para os usuários.
+ */
+async function enviarLogo(logo: File): Promise<{ url: string; caminho: string } | string> {
+  const ext = TIPOS[logo.type];
+  if (!ext) return "A logo precisa ser PNG, JPG, WEBP ou SVG.";
+  if (logo.size > TAMANHO_MAX) return "A logo pode ter até 900 KB.";
+  let arquivo: Blob | Buffer = logo;
+  let tipo = logo.type;
+  let extensao = ext;
+  if (ext !== "svg") {
+    try {
+      arquivo = (await prepararLogo(await logo.arrayBuffer())).png;
+      tipo = "image/png";
+      extensao = "png";
+    } catch {
+      return "Não deu para ler a imagem da logo.";
+    }
+  }
+  const db = createAdminClient();
+  const caminho = `${crypto.randomUUID()}.${extensao}`;
+  const { error } = await db.storage
+    .from(BUCKET)
+    .upload(caminho, arquivo, { contentType: tipo, cacheControl: "31536000", upsert: false });
+  if (error) {
+    return /bucket/i.test(error.message) ? "Falta rodar a migração 0035_patrocinios.sql no Supabase." : error.message;
+  }
+  return { url: db.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl, caminho };
+}
+
+/** Caminho no nosso Storage (logos antigas fora dele, como a da KBO em /public, não são apagadas). */
+function caminhoNoStorage(url: string | undefined) {
+  return url?.split(`/${BUCKET}/`)[1];
+}
+
+/** Editar nome, site, onde aparece e (opcional) trocar a logo. */
+export async function editarPatrocinador(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase } = await exigirAdmin();
+  const id = Number(form.get("id"));
+  const nome = String(form.get("nome") ?? "").trim().slice(0, 60);
+  const link = limparLink(form.get("link"));
+  const ligaId = Number(form.get("liga")) || null;
+  const logo = form.get("logo");
+  if (!Number.isInteger(id) || id <= 0) return erro("Patrocinador não encontrado.");
+  if (!nome) return erro("Digite o nome do patrocinador.");
+  if (link === null) return erro("Confira o site (ex.: www.empresa.com.br).");
+
+  const { data: atual } = await supabase
+    .from("patrocinadores")
+    .select("logo_url, padrao")
+    .eq("id", id)
+    .maybeSingle<{ logo_url: string; padrao: boolean }>();
+  if (!atual) return erro("Patrocinador não encontrado.");
+
+  const mudancas: Record<string, unknown> = { nome, link, liga_id: atual.padrao ? null : ligaId };
+  let novoCaminho: string | null = null;
+  if (logo instanceof File && logo.size > 0) {
+    const enviada = await enviarLogo(logo);
+    if (typeof enviada === "string") return erro(enviada);
+    mudancas.logo_url = enviada.url;
+    novoCaminho = enviada.caminho;
+  }
+
+  const { error } = await supabase.from("patrocinadores").update(mudancas).eq("id", id);
+  const db = createAdminClient();
+  if (error) {
+    if (novoCaminho) await db.storage.from(BUCKET).remove([novoCaminho]);
+    return erro(error.message);
+  }
+  const antigo = caminhoNoStorage(atual.logo_url);
+  if (novoCaminho && antigo) await db.storage.from(BUCKET).remove([antigo]);
+  revalidatePath("/", "layout");
+  return ok(novoCaminho ? "Salvo com a logo nova." : "Salvo.");
+}
+
 export async function criarPatrocinador(_: Resultado, form: FormData): Promise<Resultado> {
   const { supabase } = await exigirAdmin();
   const nome = String(form.get("nome") ?? "").trim().slice(0, 60);
@@ -41,36 +117,10 @@ export async function criarPatrocinador(_: Resultado, form: FormData): Promise<R
   if (!nome) return erro("Digite o nome do patrocinador.");
   if (link === null) return erro("Confira o site (ex.: www.empresa.com.br).");
   if (!(logo instanceof File) || logo.size === 0) return erro("Envie a logo.");
-  const ext = TIPOS[logo.type];
-  if (!ext) return erro("A logo precisa ser PNG, JPG, WEBP ou SVG.");
-  if (logo.size > TAMANHO_MAX) return erro("A logo pode ter até 900 KB.");
-
-  // grava com a chave de serviço: o bucket é só leitura para os usuários
-  // PNG/JPG/WEBP: tira o fundo liso para a logo ficar estampada direto na camisa (SVG vai como está)
-  let arquivo: Blob | Buffer = logo;
-  let tipo = logo.type;
-  let extensao = ext;
-  if (ext !== "svg") {
-    try {
-      arquivo = (await prepararLogo(await logo.arrayBuffer())).png;
-      tipo = "image/png";
-      extensao = "png";
-    } catch {
-      return erro("Não deu para ler a imagem da logo.");
-    }
-  }
-
+  const enviada = await enviarLogo(logo);
+  if (typeof enviada === "string") return erro(enviada);
+  const { url: logo_url, caminho } = enviada;
   const db = createAdminClient();
-  const caminho = `${crypto.randomUUID()}.${extensao}`;
-  const { error: erroUpload } = await db.storage
-    .from(BUCKET)
-    .upload(caminho, arquivo, { contentType: tipo, cacheControl: "31536000", upsert: false });
-  if (erroUpload) {
-    return erro(
-      /bucket/i.test(erroUpload.message) ? "Falta rodar a migração 0035_patrocinios.sql no Supabase." : erroUpload.message,
-    );
-  }
-  const logo_url = db.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl;
 
   const { error } = await supabase.from("patrocinadores").insert({ nome, link, logo_url, liga_id: ligaId });
   if (error) {
