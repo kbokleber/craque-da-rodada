@@ -52,6 +52,10 @@ export function Camisa({
           <stop offset=".76" stopColor="#000" stopOpacity="0" />
           <stop offset="1" stopColor="#000" stopOpacity=".32" />
         </linearGradient>
+        {/* leve contorno para a logo aparecer em qualquer cor de camisa */}
+        <filter id={`${id}-estampa`} x="-10%" y="-10%" width="120%" height="120%">
+          <feDropShadow dx="0" dy="0" stdDeviation=".5" floodColor="#000" floodOpacity=".45" />
+        </filter>
         <linearGradient id={`${id}-barra`} x1="0" x2="0" y1="0" y2="1">
           <stop offset=".78" stopColor="#000" stopOpacity="0" />
           <stop offset="1" stopColor="#000" stopOpacity=".22" />
@@ -90,20 +94,17 @@ export function Camisa({
         </g>
       )}
 
-      {/* patrocínio master: centro do peito, abaixo do escudo */}
+      {/* patrocínio master: estampado direto no centro do peito, abaixo do escudo */}
       {comLogo && (
-        <g>
-          <rect x="34" y="39" width="32" height="21" rx="2.5" fill="#fff" fillOpacity=".95" />
-          <rect x="34" y="39" width="32" height="21" rx="2.5" fill="none" stroke="#000" strokeOpacity=".15" strokeWidth=".8" />
-          <image
-            href={patrocinio!.logo}
-            x="35.5"
-            y="40.5"
-            width="29"
-            height="18"
-            preserveAspectRatio="xMidYMid meet"
-          />
-        </g>
+        <image
+          href={patrocinio!.logo}
+          x="33"
+          y="39"
+          width="34"
+          height="22"
+          preserveAspectRatio="xMidYMid meet"
+          filter={`url(#${id}-estampa)`}
+        />
       )}
     </svg>
   );

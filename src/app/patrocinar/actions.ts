@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { configPagamentos } from "@/lib/pagamentos";
+import { prepararLogo } from "@/lib/logo";
 
 const BUCKET = "patrocinadores";
 // SVG não: a logo vem de qualquer pessoa (página pública)
@@ -43,15 +44,22 @@ export async function pedirPatrocinio(_: string | null, form: FormData): Promise
   if (!telefone) return "Digite um WhatsApp para contato.";
   if (link === null) return "Confira o site (ex.: www.empresa.com.br).";
   if (!(logo instanceof File) || logo.size === 0) return "Envie a logo da empresa.";
-  const ext = TIPOS[logo.type];
-  if (!ext) return "A logo precisa ser PNG, JPG ou WEBP.";
+  if (!TIPOS[logo.type]) return "A logo precisa ser PNG, JPG ou WEBP.";
   if (logo.size > TAMANHO_MAX) return "A logo pode ter até 900 KB.";
 
+  // tira o fundo liso (branco ou de uma cor só) para a logo ficar estampada direto na camisa
+  let png: Buffer;
+  try {
+    png = (await prepararLogo(await logo.arrayBuffer())).png;
+  } catch {
+    return "Não deu para ler a imagem da logo. Tente outro arquivo.";
+  }
+
   const db = createAdminClient();
-  const caminho = `${crypto.randomUUID()}.${ext}`;
+  const caminho = `${crypto.randomUUID()}.png`;
   const { error: erroUpload } = await db.storage
     .from(BUCKET)
-    .upload(caminho, logo, { contentType: logo.type, cacheControl: "31536000", upsert: false });
+    .upload(caminho, png, { contentType: "image/png", cacheControl: "31536000", upsert: false });
   if (erroUpload) return "Não deu para enviar a logo. Tente de novo.";
   const logo_url = db.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl;
 

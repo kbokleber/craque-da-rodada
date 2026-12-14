@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { escudoPadrao, type Camisa as TipoCamisa, type Escudo as TipoEscudo } from "@/lib/futebol";
-import { Camisa } from "@/components/Camisa";
+import { Camisa, type Patrocinio } from "@/components/Camisa";
 import { Escudo } from "@/components/Escudo";
 import { EditorUniforme } from "@/components/EditorUniforme";
 import { salvarPerfil } from "./actions";
@@ -13,11 +13,13 @@ type Props = {
   clubeCoracao: string;
   camisa: TipoCamisa;
   escudo?: TipoEscudo | null;
+  /** patrocínio da liga atual, só para a prévia da camisa */
+  patrocinio?: Patrocinio | null;
   clubes: string[];
   primeiroAcesso?: boolean;
 };
 
-export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escudo: escudoInicial, clubes, primeiroAcesso }: Props) {
+export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escudo: escudoInicial, patrocinio, clubes, primeiroAcesso }: Props) {
   const [msg, acao, salvando] = useActionState(salvarPerfil, null);
   const [camisa, setCamisa] = useState(inicial);
   const [nomeDoTime, setNomeDoTime] = useState(nomeTime);
@@ -29,7 +31,7 @@ export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escu
 
       <div className="cartao flex items-center gap-4">
         <Escudo escudo={escudo} tamanho={72} />
-        <Camisa camisa={camisa} escudo={escudo} tamanho={88} />
+        <Camisa camisa={camisa} escudo={escudo} patrocinio={patrocinio} tamanho={88} />
         <div className="min-w-0">
           <div className="text-lg font-bold">{nomeDoTime || "Seu time"}</div>
           <div className="text-xs opacity-70">É assim que os outros vão ver você</div>
