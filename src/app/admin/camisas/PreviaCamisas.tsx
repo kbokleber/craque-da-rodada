@@ -26,6 +26,8 @@ export function PreviaCamisas() {
   const [logo, setLogo] = useState<Patrocinio | null>(EXEMPLOS[0]);
   const [url, setUrl] = useState("");
 
+  const [comEscudo, setComEscudo] = useState(true);
+  const escudo = comEscudo ? { ...escudoPadrao(camisa, "Pelada FC"), cor3: "#facc15" } : null;
   const patrocinio = url.trim() ? { nome: "Logo de teste", logo: url.trim() } : logo;
 
   return (
@@ -38,7 +40,7 @@ export function PreviaCamisas() {
       <div className="cartao flex flex-wrap items-end justify-center gap-6">
         {[120, 88, 64, 40].map((t) => (
           <div key={t} className="text-center">
-            <Camisa camisa={camisa} tamanho={t} patrocinio={patrocinio} />
+            <Camisa camisa={camisa} tamanho={t} patrocinio={patrocinio} escudo={escudo} />
             <div className="text-xs opacity-60">{t}px</div>
           </div>
         ))}
@@ -73,6 +75,11 @@ export function PreviaCamisas() {
             <input value={url} onChange={(e) => setUrl(e.target.value)} className="campo mt-1" placeholder="https://..." />
           </label>
         </div>
+
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={comEscudo} onChange={(e) => setComEscudo(e.target.checked)} />
+          Mostrar o escudo do time no peito
+        </label>
 
         <div>
           <div className="mb-1 font-semibold">Modelo</div>
@@ -115,7 +122,7 @@ export function PreviaCamisas() {
         <div className="grid grid-cols-5 gap-2">
           {EXEMPLOS.flatMap((p) =>
             MODELOS_CAMISA.map((m) => (
-              <Camisa key={p.logo + m.id} camisa={{ ...camisa, modelo: m.id }} tamanho={72} patrocinio={p} />
+              <Camisa key={p.logo + m.id} camisa={{ ...camisa, modelo: m.id }} tamanho={72} patrocinio={p} escudo={escudo} />
             )),
           )}
         </div>

@@ -38,7 +38,7 @@ export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escu
 
       <div className="cartao flex items-center gap-4">
         <Escudo escudo={escudo} tamanho={72} />
-        <Camisa camisa={camisa} tamanho={88} />
+        <Camisa camisa={camisa} escudo={escudo} tamanho={88} />
         <div className="min-w-0">
           <div className="text-lg font-bold">{nomeDoTime || "Seu time"}</div>
           <div className="text-xs opacity-70">É assim que os outros vão ver você</div>
