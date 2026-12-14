@@ -8,7 +8,8 @@ import { BotaoAcao } from "@/components/BotaoAcao";
 import { CamposLiga } from "@/components/CamposLiga";
 import { LinkConvite } from "@/components/LinkConvite";
 import { NomeTime } from "@/components/NomeTime";
-import { excluirLiga, gerarNovoConvite, marcarPagamento, removerDaLiga, salvarLiga } from "./actions";
+import { gerarNovoConvite, marcarPagamento, removerDaLiga, salvarLiga } from "./actions";
+import { BotaoExcluirLiga } from "@/components/BotaoExcluirLiga";
 import { ConvidarConhecidos, type Conhecido } from "./ConvidarConhecidos";
 
 /** Gerenciar a liga: só a dona (ou o admin geral). */
@@ -148,13 +149,19 @@ async function Conteudo({
         </FormAcao>
       </section>
 
-      <BotaoAcao
-        acao={excluirLiga.bind(null, id)}
-        className="botao-sec w-full"
-        confirmar={`Excluir a liga "${liga.nome}"? Os participantes saem dela, mas os times continuam.`}
-      >
-        Excluir liga
-      </BotaoAcao>
+      <section className="cartao space-y-2 border border-red-500/40">
+        <h2 className="font-bold text-red-400">Excluir liga</h2>
+        <p className="text-xs opacity-70">Apaga a liga, o ranking, os pagamentos e os convites dela. Não tem volta.</p>
+        <BotaoExcluirLiga
+          ligaId={id}
+          nome={liga.nome}
+          participantes={membros.length}
+          voltarPara="/ligas"
+          className="botao-sec w-full text-red-400"
+        >
+          🗑️ Excluir liga
+        </BotaoExcluirLiga>
+      </section>
     </div>
   );
 }
