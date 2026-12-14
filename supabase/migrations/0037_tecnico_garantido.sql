@@ -148,6 +148,9 @@ begin
   if (select status from rodadas where campeonato_id = p_campeonato and numero = p_numero) is distinct from 'pontuada' then
     return 0;
   end if;
+  -- uma reparação por vez no campeonato: execuções sobrepostas do robô esperam e reconferem o que já foi gravado,
+  -- sem creditar a valorização do técnico duas vezes
+  perform pg_advisory_xact_lock(hashtext('reparar_tecnicos'), p_campeonato);
   -- só técnico de clube que teve atleta em campo na rodada
   select coalesce(array_agg(t.id), '{}') into v_ids
   from jogadores t
