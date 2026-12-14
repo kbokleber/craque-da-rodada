@@ -39,10 +39,13 @@ async function Conteudo({
   const { data } = await supabase.auth.getClaims();
   const usuario = data?.claims.sub;
   const situacao = usuario ? await situacaoNaLiga(liga.id, usuario) : null;
-  // sem PRO, cada pessoa joga em 1 liga por campeonato
+  // sem PRO, cada pessoa participa de 1 liga no total (criada ou por convite)
   const noLimite =
-    situacao && !situacao.membro
-      ? (await supabase.rpc("limite_ligas_atingido", { p_campeonato: liga.campeonato_id })).data === true
+    situacao && !situacao.membro ? (await supabase.rpc("limite_ligas_atingido")).data === true : false;
+  const jaCriou =
+    noLimite && usuario
+      ? ((await supabase.from("ligas").select("id", { count: "exact", head: true }).eq("dono_id", usuario)).count ??
+          0) > 0
       : false;
   const cobra = cobraInscricao(liga);
 
@@ -66,7 +69,7 @@ async function Conteudo({
           </>
         )}
 
-        {situacao && !situacao.membro && noLimite && <AvisoLimiteLigas campeonato={liga.campeonatos?.nome} />}
+        {situacao && !situacao.membro && noLimite && <AvisoLimiteLigas acao="entrar" jaCriou={jaCriou} />}
 
         {situacao && !situacao.membro && !noLimite && (
           <form action={entrarNaLiga.bind(null, codigo)} className="space-y-3">

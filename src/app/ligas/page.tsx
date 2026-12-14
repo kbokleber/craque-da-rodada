@@ -33,6 +33,8 @@ async function Conteudo() {
     .eq("usuario_id", perfil.id)
     .order("entrou_em");
   const minhas = ((data ?? []) as unknown as Participacao[]).filter((m) => m.ligas);
+  // sem PRO: 1 liga no total (criada ou por convite); no limite, o botão de criar fica desativado
+  const { data: noLimite } = await supabase.rpc("limite_ligas_atingido");
 
   return (
     <div className="space-y-4">
@@ -74,14 +76,22 @@ async function Conteudo() {
 
       {!perfil.pro && (
         <p className="text-center text-xs opacity-70">
-          Sem o PRO você joga em 1 liga por campeonato.{" "}
+          {noLimite === true
+            ? "Sem o PRO você participa de 1 liga, e já está em uma. Por isso não dá para criar outra."
+            : "Sem o PRO você participa de 1 liga: a que você criar ou a que entrar por convite."}{" "}
           <span className="text-sky-400">⭐ Com o PRO, em quantas ligas quiser.</span>
         </p>
       )}
 
-      <Link href="/ligas/nova" className="botao w-full">
-        Criar minha liga
-      </Link>
+      {noLimite === true ? (
+        <button type="button" disabled className="botao w-full cursor-not-allowed opacity-50">
+          Criar minha liga
+        </button>
+      ) : (
+        <Link href="/ligas/nova" className="botao w-full">
+          Criar minha liga
+        </Link>
+      )}
 
       <section className="cartao space-y-2">
         <h2 className="font-bold">Tenho um convite</h2>
