@@ -55,6 +55,18 @@ const ligaPendenteDeUniforme = cache(async (supabase: Awaited<ReturnType<typeof 
   return data?.liga_id ?? null;
 });
 
+/**
+ * Quem pode criar liga: já cadastrado (passa pelas mesmas telas de exigirCadastrado)
+ * ou logado no primeiro acesso, ainda sem perfil (a liga criada já cria o perfil).
+ */
+export async function exigirLogadoParaCriarLiga() {
+  const { supabase, user, dados } = await carregarSessao();
+  if (!user) redirect("/login");
+  if (!dados?.perfil) return { supabase, user, perfil: null };
+  const ctx = await exigirCadastrado();
+  return { supabase: ctx.supabase, user: ctx.user, perfil: ctx.perfil };
+}
+
 /** Usuário logado e convidado, mesmo com inscrição pendente. */
 export async function exigirCadastrado({ permitirSemTime = false, permitirSemUniforme = false } = {}) {
   const { supabase, user, dados } = await carregarSessao();

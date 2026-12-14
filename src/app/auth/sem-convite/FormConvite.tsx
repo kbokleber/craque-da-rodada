@@ -17,7 +17,7 @@ export function FormConvite() {
           autoComplete="off"
         />
       </label>
-      <button className="botao w-full" disabled={enviando}>
+      <button className="botao-sec w-full" disabled={enviando}>
         {enviando ? "Entrando..." : "Entrar na liga"}
       </button>
       {erro && (

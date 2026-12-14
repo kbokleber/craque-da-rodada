@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { exigirCadastrado } from "@/lib/sessao";
+import { exigirLogadoParaCriarLiga } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { CamposLiga } from "@/components/CamposLiga";
@@ -15,12 +15,12 @@ export default function NovaLiga() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil } = await exigirCadastrado();
+  const { supabase, user, perfil } = await exigirLogadoParaCriarLiga();
   // sem PRO: 1 liga no total, contando as que a pessoa criou e as que entrou por convite
   const [{ data: campeonatos }, { data: noLimite }, { count: criadas }] = await Promise.all([
     supabase.from("campeonatos").select("id, nome").eq("ativo", true).order("id"),
     supabase.rpc("limite_ligas_atingido"),
-    supabase.from("ligas").select("id", { count: "exact", head: true }).eq("dono_id", perfil.id),
+    supabase.from("ligas").select("id", { count: "exact", head: true }).eq("dono_id", user.id),
   ]);
 
   return (
@@ -36,7 +36,7 @@ async function Conteudo() {
         </section>
       ) : (
         <section className="cartao space-y-3">
-          {!perfil.pro && (
+          {!perfil?.pro && (
             <p className="text-xs opacity-80">
               Sem o PRO você participa de 1 liga: criando esta, você não entra em outras por convite.{" "}
               <span className="text-sky-400">⭐ Com o PRO, em quantas ligas quiser.</span>
