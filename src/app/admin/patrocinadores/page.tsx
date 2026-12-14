@@ -1,3 +1,4 @@
+import { CampoLogo } from "@/components/CampoLogo";
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
@@ -97,7 +98,7 @@ async function Conteudo() {
               </label>
               <label className="block">
                 Nova logo (opcional; o fundo branco ou de uma cor só é removido sozinho)
-                <input name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="campo mt-1" />
+                <CampoLogo accept="image/png,image/jpeg,image/webp,image/svg+xml" />
               </label>
               <label className="block">
                 Site ou Instagram
@@ -129,8 +130,8 @@ async function Conteudo() {
           <input name="nome" className="campo mt-1" maxLength={60} required placeholder="Ex.: Padaria Pão Quente" />
         </label>
         <label className="block text-sm">
-          Logo (PNG, JPG, WEBP ou SVG, até 900 KB). O fundo branco ou de uma cor só é removido sozinho.
-          <input name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="campo mt-1" required />
+          Logo (PNG, JPG, WEBP ou SVG, até 5 MB). O fundo branco ou de uma cor só é removido sozinho.
+          <CampoLogo accept="image/png,image/jpeg,image/webp,image/svg+xml" required />
         </label>
         <label className="block text-sm">
           Site ou Instagram (opcional)
