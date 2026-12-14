@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
-import { moeda } from "@/lib/futebol";
+import { moeda, type Escudo } from "@/lib/futebol";
 import { BotaoSair } from "@/components/BotaoSair";
 import { Carregando } from "@/components/Carregando";
 import { FormPerfil } from "./FormPerfil";
@@ -16,14 +16,17 @@ export default function PerfilPage() {
 
 async function Conteudo() {
   const { supabase, perfil } = await exigirMembro();
-  const { data: clubes } = await supabase
-    .from("clubes")
-    .select("nome")
-    // clube do coração: os brasileiros (campeonato 1)
-    .eq("campeonato_id", 1)
-    .eq("ativo", true)
-    .eq("teste", false)
-    .order("nome");
+  const [{ data: clubes }, { data: meu }] = await Promise.all([
+    supabase
+      .from("clubes")
+      .select("nome")
+      // clube do coração: os brasileiros (campeonato 1)
+      .eq("campeonato_id", 1)
+      .eq("ativo", true)
+      .eq("teste", false)
+      .order("nome"),
+    supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: Escudo | null }>(),
+  ]);
   return (
     <div className="space-y-4">
       <h1 className="titulo">Meu time</h1>
@@ -52,6 +55,7 @@ async function Conteudo() {
         nomeTime={perfil.nome_time}
         clubeCoracao={perfil.clube_coracao}
         camisa={perfil.camisa}
+        escudo={meu?.escudo}
         clubes={(clubes ?? []).map((c) => c.nome)}
       />
       <Link href="/senha" className="botao-sec block w-full text-center">

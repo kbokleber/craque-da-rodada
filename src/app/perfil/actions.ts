@@ -3,7 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { MODELOS_CAMISA, type Camisa } from "@/lib/futebol";
+import {
+  FORMATOS_ESCUDO,
+  MODELOS_CAMISA,
+  PADROES_ESCUDO,
+  SIMBOLOS_ESCUDO,
+  type Camisa,
+  type Escudo,
+} from "@/lib/futebol";
 
 const COR = /^#[0-9a-f]{6}$/i;
 
@@ -28,9 +35,30 @@ export async function salvarPerfil(_: string | null, form: FormData) {
   }
   const camisa = { modelo, cor1, cor2 } as Camisa;
 
+  const escudo = {
+    formato: String(form.get("escudo_formato") ?? ""),
+    padrao: String(form.get("escudo_padrao") ?? ""),
+    simbolo: String(form.get("escudo_simbolo") ?? ""),
+    cor1: String(form.get("escudo_cor1") ?? ""),
+    cor2: String(form.get("escudo_cor2") ?? ""),
+    cor3: String(form.get("escudo_cor3") ?? ""),
+    sigla: String(form.get("escudo_sigla") ?? "")
+      .replace(/[^a-z0-9]/gi, "")
+      .slice(0, 3)
+      .toUpperCase(),
+  } as Escudo;
+  if (
+    !FORMATOS_ESCUDO.some((f) => f.id === escudo.formato) ||
+    !PADROES_ESCUDO.some((p) => p.id === escudo.padrao) ||
+    !SIMBOLOS_ESCUDO.some((s) => s.id === escudo.simbolo) ||
+    ![escudo.cor1, escudo.cor2, escudo.cor3].every((c) => COR.test(c))
+  ) {
+    return "Monte o escudo.";
+  }
+
   const { error } = await supabase
     .from("perfis")
-    .update({ nome, nome_time, clube_coracao, camisa })
+    .update({ nome, nome_time, clube_coracao, camisa, escudo })
     .eq("id", user.id);
   if (error) return "Não deu para salvar.";
 
