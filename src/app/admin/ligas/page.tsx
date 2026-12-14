@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { LinkConvite } from "@/components/LinkConvite";
+import { BotaoExcluirLiga } from "@/components/BotaoExcluirLiga";
 
 export default function AdminLigas() {
   return (
@@ -31,7 +32,7 @@ async function Conteudo() {
             const pendentes = cobra ? membros.filter((m) => !m.inscricao_paga).length : 0;
             const campeonato = (l.campeonatos as unknown as { nome: string } | null)?.nome;
             return (
-              <li key={l.id} className="pb-3">
+              <li key={l.id} className="space-y-2 pb-3">
                 <Link href={`/ligas/${l.id}`} className="flex items-center justify-between py-3">
                   <div>
                     <div className="font-semibold">🏆 {l.nome}</div>
@@ -49,6 +50,12 @@ async function Conteudo() {
                   )}
                 </Link>
                 <LinkConvite caminho={`/convite/${l.codigo_convite}`} liga={l.nome} campeonato={campeonato} compacto />
+                <div className="flex gap-2">
+                  <Link href={`/ligas/${l.id}`} className="botao-sec flex-1 px-3 py-1.5 text-sm">
+                    ⚙️ Gerenciar
+                  </Link>
+                  <BotaoExcluirLiga ligaId={l.id} nome={l.nome} participantes={membros.length} className="botao-sec flex-1 px-3 py-1.5 text-sm text-red-400" />
+                </div>
               </li>
             );
           })}

@@ -50,12 +50,22 @@ export async function salvarLiga(_: Resultado, form: FormData): Promise<Resultad
   return ok("Liga salva.");
 }
 
-export async function excluirLiga(ligaId: number): Promise<Resultado> {
+/**
+ * Exclui a liga (dono ou admin). Apaga em cascata participações, convites e patrocínios da liga.
+ * Confere de novo, no servidor, o nome digitado na confirmação.
+ * Sem `voltarPara`, fica na página atual (as listas se atualizam).
+ */
+export async function excluirLiga(ligaId: number, nomeDigitado: string, voltarPara?: string): Promise<Resultado> {
   const { supabase } = await exigirGerenciarLiga(ligaId);
+  const { data: liga } = await supabase.from("ligas").select("nome").eq("id", ligaId).maybeSingle();
+  if (!liga) return erro("Liga não encontrada.");
+  if (String(nomeDigitado ?? "").trim().toLowerCase() !== liga.nome.trim().toLowerCase())
+    return erro("O nome digitado não confere com o nome da liga.");
   const { error } = await supabase.from("ligas").delete().eq("id", ligaId);
   if (error) return erro("Não deu para excluir a liga.");
   atualizar(ligaId);
-  redirect("/ligas");
+  if (voltarPara) redirect(voltarPara);
+  return ok("Liga excluída.");
 }
 
 export async function gerarNovoConvite(ligaId: number) {

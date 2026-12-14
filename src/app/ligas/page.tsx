@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { exigirCadastrado } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { ConvitesLiga } from "@/components/ConvitesLiga";
+import { BotaoExcluirLiga } from "@/components/BotaoExcluirLiga";
 import { FormTenhoConvite } from "./FormTenhoConvite";
 
 export default function MinhasLigas() {
@@ -47,12 +48,12 @@ async function Conteudo() {
           {minhas.map(({ ligas: l, inscricao_paga }) => {
             const pendente = Number(l!.taxa_inscricao) > 0 && !inscricao_paga;
             return (
-              <li key={l!.id} className="flex items-center gap-2">
+              <li key={l!.id} className="pb-2">
                 <Link
                   // troca para o campeonato da liga e abre o ranking dela
                   href={`/campeonato/${l!.campeonato_id ?? ""}?volta=${encodeURIComponent(`/ranking?liga=${l!.id}`)}`}
                   prefetch={false}
-                  className="flex flex-1 items-center justify-between py-3">
+                  className="flex items-center justify-between py-3">
                   <div>
                     <div className="font-semibold">🏆 {l!.nome}</div>
                     <div className="text-xs opacity-70">
@@ -63,9 +64,12 @@ async function Conteudo() {
                   {pendente && <span className="text-xs text-red-400">Aguardando pagamento</span>}
                 </Link>
                 {(l!.dono_id === perfil.id || perfil.is_admin) && (
-                  <Link href={`/ligas/${l!.id}`} className="botao-sec px-3 py-1.5 text-sm">
-                    Gerenciar
-                  </Link>
+                  <div className="flex gap-2 pb-1">
+                    <Link href={`/ligas/${l!.id}`} className="botao-sec flex-1 px-3 py-1.5 text-sm">
+                      ⚙️ Gerenciar
+                    </Link>
+                    <BotaoExcluirLiga ligaId={l!.id} nome={l!.nome} className="botao-sec flex-1 px-3 py-1.5 text-sm text-red-400" />
+                  </div>
                 )}
               </li>
             );
