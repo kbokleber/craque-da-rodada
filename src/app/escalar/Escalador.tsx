@@ -396,12 +396,20 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
               C
             </span>
           )}
-          {j.status && j.status !== "provavel" && (
+          {temSituacao && j.posicao !== "TEC" && (
+            // como no Cartola: verde com ✓ é provável; cinza é quem deixou de ser provável (ou sem notícia)
             <span
-              className="absolute -bottom-0.5 -left-1 h-3.5 w-3.5 rounded-full border-2 border-white"
-              style={{ background: SITUACAO[j.status].cor }}
-              title={`${SITUACAO[j.status].rotulo}${j.status_motivo ? `: ${j.status_motivo}` : ""}`}
-            />
+              className="absolute -bottom-0.5 -left-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white text-[9px] font-black leading-none text-black"
+              style={{ background: j.status ? SITUACAO[j.status].cor : "#9ca3af" }}
+              title={
+                j.status
+                  ? `${SITUACAO[j.status].rotulo}${j.status_motivo ? `: ${j.status_motivo}` : ""}`
+                  : "Não está entre os prováveis"
+              }
+              aria-label={j.status ? SITUACAO[j.status].rotulo : "Não provável"}
+            >
+              {j.status === "provavel" ? "✓" : j.status ? "!" : ""}
+            </span>
           )}
           {luxo === j.id && (
             <span
@@ -642,6 +650,12 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                     <span className="opacity-60">🔒 Mínimo para valorizar: recurso PRO</span>
                   )}
                 </div>
+                {!jogadorSel.status && temSituacao && jogadorSel.posicao !== "TEC" && (
+                  <div className="mt-1 flex items-center gap-1.5 text-xs">
+                    <span className="rounded bg-gray-400 px-1.5 text-[10px] font-bold leading-4 text-black">Não provável</span>
+                    <span className="opacity-70">Não está entre os prováveis da rodada</span>
+                  </div>
+                )}
                 {jogadorSel.status && (
                   <div className="mt-1 flex items-center gap-1.5 text-xs">
                     {selo(jogadorSel)}

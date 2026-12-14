@@ -745,7 +745,8 @@ export async function importarElencosEspn(campeonatoId: number) {
     const noElenco = atletas.map((a) => Number(a.id));
     const { data: sairam } = await db
       .from("jogadores")
-      .update({ ativo: false })
+      // saiu do clube: deixa de ser provável também
+      .update({ ativo: false, status: null, status_motivo: null })
       .eq("clube_id", clubeId)
       .eq("ativo", true)
       .not("espn_id", "is", null)
