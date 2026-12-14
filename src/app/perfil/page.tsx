@@ -47,7 +47,12 @@ async function Conteudo() {
             parciais com amigos.
           </p>
         ) : (
-          <p className="opacity-70">Sem plano PRO.</p>
+          <p className="opacity-70">
+            Sem plano PRO.{" "}
+            <Link href="/pro" className="text-sky-400 underline">
+              Quero o PRO
+            </Link>
+          </p>
         )}
       </div>
       <FormPerfil

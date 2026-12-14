@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { exigirLogadoParaCriarLiga } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
@@ -39,7 +40,7 @@ async function Conteudo() {
           {!perfil?.pro && (
             <p className="text-xs opacity-80">
               Sem o PRO você participa de 1 liga: criando esta, você não entra em outras por convite.{" "}
-              <span className="text-sky-400">⭐ Com o PRO, em quantas ligas quiser.</span>
+              <Link href="/pro" className="text-sky-400 underline">⭐ Com o PRO, em quantas ligas quiser.</Link>
             </p>
           )}
           <FormAcao acao={criarLiga} botao="Criar liga">

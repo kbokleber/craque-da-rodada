@@ -1,0 +1,49 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { Carregando } from "@/components/Carregando";
+import { configPagamentos, reais } from "@/lib/pagamentos";
+import { FormPatrocinio } from "./FormPatrocinio";
+
+/** Página pública: empresas da região colocam a logo na camisa dos times. */
+export default function SejaPatrocinador() {
+  return (
+    <Suspense fallback={<Carregando />}>
+      <Conteudo />
+    </Suspense>
+  );
+}
+
+async function Conteudo() {
+  // preço e chave PIX mudam no admin: lê a cada acesso
+  await connection();
+  const config = await configPagamentos();
+  const aberto = !!config && config.patrocinio_valor > 0 && !!config.chave_pix;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="titulo">Seja patrocinador</h1>
+        <p className="text-sm opacity-80">
+          Coloque a logo da sua empresa no peito da camisa dos times do <strong>Craque da Rodada</strong>, o fantasy de
+          futebol da turma. Quem monta o time escolhe o patrocinador, e a sua marca aparece para todo mundo da liga.
+        </p>
+      </div>
+      {aberto ? (
+        <>
+          <div className="cartao text-sm">
+            <p>
+              <strong>{reais(config.patrocinio_valor)}</strong> por {config.patrocinio_dias} dias, pago por PIX.
+            </p>
+            <p className="mt-1 opacity-70">
+              Preencha os dados e envie a logo. Depois você faz o PIX e avisa por aqui; assim que conferirmos o pagamento a
+              logo entra na lista de patrocinadores.
+            </p>
+          </div>
+          <FormPatrocinio />
+        </>
+      ) : (
+        <p className="cartao text-sm">Os patrocínios abrem em breve. Volte mais tarde!</p>
+      )}
+    </div>
+  );
+}

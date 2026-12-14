@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { escudoPadrao, type Camisa as TipoCamisa, type Escudo as TipoEscudo, type Patrocinador } from "@/lib/futebol";
 import { Camisa } from "@/components/Camisa";
@@ -68,6 +69,9 @@ export function FormUniforme({
             </button>
           ))}
         </div>
+        <Link href="/patrocinar" className="block text-xs underline opacity-80">
+          Tem uma empresa na região? Coloque a sua logo aqui
+        </Link>
         {patrocinador?.link && (
           <a href={patrocinador.link} target="_blank" rel="noopener noreferrer" className="block text-xs underline opacity-80">
             Conhecer {patrocinador.nome}

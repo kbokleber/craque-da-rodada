@@ -10,6 +10,7 @@ import { Camisa } from "@/components/Camisa";
 import { Escudo } from "@/components/Escudo";
 import { NomeTime, nomeEhDoEmail } from "@/components/NomeTime";
 import { ConvitesLiga } from "@/components/ConvitesLiga";
+import { AvisoPagamentos } from "@/components/AvisoPagamentos";
 
 export default function Inicio() {
   return (
@@ -90,6 +91,7 @@ async function Painel() {
         </div>
       </header>
 
+      {perfil.is_admin && <AvisoPagamentos supabase={supabase} />}
       <ConvitesLiga supabase={supabase} />
 
       {nomeEhDoEmail(perfil.nome, perfil.email) && (
