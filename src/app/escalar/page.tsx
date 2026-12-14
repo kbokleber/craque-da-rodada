@@ -92,6 +92,13 @@ async function Conteudo() {
       (maxJogosClube.get(j.clube_id) ?? 0) < 3,
   );
 
+  // quem estava no time e saiu do clube (transferido para fora do campeonato, ou o clube saiu): avisa quem foi removido
+  const naLista = new Set(lista.map((j) => j.id));
+  const foraIds = [...noMeuTime].filter((id) => !naLista.has(id));
+  const { data: fora } = foraIds.length
+    ? await supabase.from("jogadores").select("nome, posicao").in("id", foraIds)
+    : { data: [] as { nome: string; posicao: string }[] };
+
   return (
     <div>
       <h1 className="titulo mb-1">Escalar · Rodada {rodada.numero}</h1>
@@ -112,6 +119,7 @@ async function Conteudo() {
           nomeTime={perfil.nome_time}
           camisa={perfil.camisa ?? CAMISA_PADRAO}
           pro={!!perfil.pro}
+          saidas={(fora ?? []).map((j) => j.nome as string)}
           inicial={
             anterior
               ? {

@@ -143,7 +143,7 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
   else {
     try {
       const r = await comLog(db, camp.id, "elencos", reserva, () => importarElencos(camp.id), (r) => {
-        const mudancas = "novosIds" in r ? `, ${r.novosIds.length} reforços (${r.precificados} com preço), ${r.saidas} saídas` : "";
+        const mudancas = "novosIds" in r ? `, ${r.novosIds.length} reforços (${r.precificados} com preço), ${r.saidas} saídas${"voltaram" in r && r.voltaram ? `, ${r.voltaram} voltaram` : ""}` : "";
         return { resumo: `${r.jogadores} atletas de ${r.clubes} clubes${mudancas}`, fonte: r.fonte };
       });
       elencos = {
@@ -211,10 +211,11 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
       if (count) {
         try {
           await comLog(db, camp.id, "fotos", "técnicos", () => nomearTecnicos(db, camp), (r) => ({
-            resultado: r.nomeados || !r.erros.length ? ("sucesso" as const) : ("erro" as const),
+            resultado: r.nomeados || r.vagos || !r.erros.length ? ("sucesso" as const) : ("erro" as const),
             resumo:
               `Técnicos: ${r.comNome} de ${r.total} com nome` +
               (r.nomeados ? ` (${r.nomeados} atualizados)` : "") +
+              (r.vagos ? `, ${r.vagos} clubes ficaram sem técnico` : "") +
               (r.erros.length ? `; falhou ${r.erros.slice(0, 3).join("; ")}` : ""),
           }));
         } catch {

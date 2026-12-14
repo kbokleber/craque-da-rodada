@@ -280,7 +280,7 @@ function minutosJogados(a: Atleta) {
 
 // ------------------------------------------------------------------ jogadores
 
-type JogadorDb = { id: number; nome: string; clube_id: number; posicao: string; espn_id: number | null };
+type JogadorDb = { id: number; nome: string; clube_id: number; posicao: string; espn_id: number | null; ativo: boolean };
 
 /** Chaves de nome: completo e "inicial + sobrenome" (ex.: "Agustín Giay" e "A. Giay" viram "agiay"). */
 function chavesNome(nome: string) {
@@ -315,7 +315,8 @@ class IndiceJogadores {
       const achados = this.lista.filter(
         (j) =>
           j.clube_id === clube &&
-          (j.espn_id === null || j.espn_id === espnId) &&
+          // sem vínculo e fora do mercado é a sobra de uma fusão que não deu para apagar: não serve
+          (j.espn_id === null ? j.ativo : j.espn_id === espnId) &&
           chavesNome(j.nome).some((k) => chaves.has(k)),
       );
       // nome completo bate primeiro; abreviação só vale se for única
@@ -345,6 +346,11 @@ class IndiceJogadores {
     return jogador;
   }
 
+  /** Quem estava fora do mercado quando o índice foi lido. */
+  inativos() {
+    return this.lista.filter((j) => !j.ativo).map((j) => j.id);
+  }
+
   adicionar(j: JogadorDb) {
     this.lista.push(j);
   }
@@ -371,7 +377,7 @@ async function indiceJogadores(ctx: Contexto) {
   const { db } = ctx;
   const { data: jogadores } = await db
     .from("jogadores")
-    .select("id, nome, clube_id, posicao, espn_id")
+    .select("id, nome, clube_id, posicao, espn_id, ativo")
     .eq("teste", false)
     .eq("campeonato_id", ctx.camp.id)
     .range(0, 9999);
@@ -491,7 +497,7 @@ export async function buscarScoutsRodadaEspn(campeonatoId: number, rodada: numbe
               { nome: a.athlete.displayName, clube_id: clubeId, posicao: emCampo ?? "MEI", preco, espn_id: espnId },
               { onConflict: "nome,clube_id" },
             )
-            .select("id, nome, clube_id, posicao, espn_id")
+            .select("id, nome, clube_id, posicao, espn_id, ativo")
             .single();
           if (!data) continue;
           jogador = data as JogadorDb;
@@ -739,7 +745,8 @@ export async function importarElencosEspn(campeonatoId: number) {
     const noElenco = atletas.map((a) => Number(a.id));
     const { data: sairam } = await db
       .from("jogadores")
-      .update({ ativo: false })
+      // saiu do clube: deixa de ser provável também
+      .update({ ativo: false, status: null, status_motivo: null })
       .eq("clube_id", clubeId)
       .eq("ativo", true)
       .not("espn_id", "is", null)
@@ -765,6 +772,15 @@ export async function importarElencosEspn(campeonatoId: number) {
   if (quantosClubes === 0) throw new ErroEspn("Não achei nenhum elenco na ESPN.");
   // quem saiu de um clube já lido e apareceu no elenco de outro (transferência dentro da Série A) volta ao mercado
   const transferidos = [...desativados].filter((id) => vistos.has(id));
-  if (transferidos.length) await db.from("jogadores").update({ ativo: true }).in("id", transferidos);
-  return { clubes: quantosClubes, jogadores, novosIds, saidas: desativados.size - transferidos.length };
+  // e quem tinha saído numa janela anterior e voltou a um elenco (fim de empréstimo, contratado de volta) também
+  const voltaram = indice.inativos().filter((id) => vistos.has(id) && !desativados.has(id));
+  const reativar = [...transferidos, ...voltaram];
+  if (reativar.length) await db.from("jogadores").update({ ativo: true }).in("id", reativar);
+  return {
+    clubes: quantosClubes,
+    jogadores,
+    novosIds,
+    saidas: desativados.size - transferidos.length,
+    voltaram: voltaram.length,
+  };
 }

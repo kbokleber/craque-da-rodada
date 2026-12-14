@@ -297,8 +297,7 @@ export async function atualizarProvaveis(campeonatoId: number) {
   const { error: e0 } = await db
     .from("jogadores")
     .update({ status: null, status_motivo: null, status_em: agora })
-    .eq("campeonato_id", campeonatoId)
-    .eq("ativo", true);
+    .eq("campeonato_id", campeonatoId);
   if (e0) throw new Error(e0.message);
   const grupos = new Map<string, { status: StatusJogador; motivo: string | null; ids: number[] }>();
   for (const [id, s] of situacao) {

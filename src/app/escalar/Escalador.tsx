@@ -39,6 +39,8 @@ type Props = {
   /** plano PRO: mostra o mínimo de pontos para cada atleta valorizar */
   pro: boolean;
   inicial: { formacao: string; capitao: number; jogadores: number[]; reservas: number[]; luxo: number | null } | null;
+  /** nomes de quem estava no time e deixou o clube (ou o campeonato): já saíram da escalação */
+  saidas?: string[];
 };
 
 // Cor da etiqueta de cada posição (banco e laterais)
@@ -112,7 +114,7 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
-export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial }: Props) {
+export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial, saidas = [] }: Props) {
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
   const clubePorId = useMemo(() => new Map(clubes.map((c) => [c.id, c])), [clubes]);
   // jogo de cada clube na rodada (mandante e visitante apontam para o mesmo jogo)
@@ -394,12 +396,20 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
               C
             </span>
           )}
-          {j.status && j.status !== "provavel" && (
+          {temSituacao && j.posicao !== "TEC" && (
+            // como no Cartola: verde com ✓ é provável; cinza é quem deixou de ser provável (ou sem notícia)
             <span
-              className="absolute -bottom-0.5 -left-1 h-3.5 w-3.5 rounded-full border-2 border-white"
-              style={{ background: SITUACAO[j.status].cor }}
-              title={`${SITUACAO[j.status].rotulo}${j.status_motivo ? `: ${j.status_motivo}` : ""}`}
-            />
+              className="absolute -bottom-0.5 -left-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white text-[9px] font-black leading-none text-black"
+              style={{ background: j.status ? SITUACAO[j.status].cor : "#9ca3af" }}
+              title={
+                j.status
+                  ? `${SITUACAO[j.status].rotulo}${j.status_motivo ? `: ${j.status_motivo}` : ""}`
+                  : "Não está entre os prováveis"
+              }
+              aria-label={j.status ? SITUACAO[j.status].rotulo : "Não provável"}
+            >
+              {j.status === "provavel" ? "✓" : j.status ? "!" : ""}
+            </span>
           )}
           {luxo === j.id && (
             <span
@@ -430,6 +440,15 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
 
   return (
     <div className="space-y-4">
+      {saidas.length > 0 && (
+        <div className="cartao border border-yellow-500/60 p-3 text-sm">
+          <b>Saíram do seu time:</b> {saidas.join(", ")}.{" "}
+          <span className="opacity-80">
+            {saidas.length === 1 ? "Ele deixou o clube" : "Eles deixaram o clube"} (transferência) e não pontua mais. Escolha
+            {saidas.length === 1 ? " um substituto" : " substitutos"} e salve o time.
+          </span>
+        </div>
+      )}
       {/* Cabeçalho do time */}
       <div className="cartao space-y-3 p-3">
         <div className="flex items-center gap-3">
@@ -631,6 +650,12 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                     <span className="opacity-60">🔒 Mínimo para valorizar: recurso PRO</span>
                   )}
                 </div>
+                {!jogadorSel.status && temSituacao && jogadorSel.posicao !== "TEC" && (
+                  <div className="mt-1 flex items-center gap-1.5 text-xs">
+                    <span className="rounded bg-gray-400 px-1.5 text-[10px] font-bold leading-4 text-black">Não provável</span>
+                    <span className="opacity-70">Não está entre os prováveis da rodada</span>
+                  </div>
+                )}
                 {jogadorSel.status && (
                   <div className="mt-1 flex items-center gap-1.5 text-xs">
                     {selo(jogadorSel)}
