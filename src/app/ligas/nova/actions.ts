@@ -4,16 +4,16 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Resultado } from "@/app/admin/actions";
-import { exigirCadastrado } from "@/lib/sessao";
+import { exigirLogadoParaCriarLiga } from "@/lib/sessao";
 import { COOKIE_CAMPEONATO, OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO } from "@/lib/campeonato";
 
 function num(v: FormDataEntryValue | null) {
   return Number(String(v ?? "").replace(",", "."));
 }
 
-/** Qualquer pessoa com conta cria uma liga e vira dona dela. */
+/** Qualquer pessoa com conta cria uma liga e vira dona dela (no primeiro acesso, o perfil nasce junto). */
 export async function criarLiga(_: Resultado, form: FormData): Promise<Resultado> {
-  const { supabase } = await exigirCadastrado();
+  const { supabase, perfil } = await exigirLogadoParaCriarLiga();
   const nome = String(form.get("nome") ?? "").trim();
   const taxa = num(form.get("taxa_inscricao"));
   const campeonato = num(form.get("campeonato_id"));
@@ -35,5 +35,6 @@ export async function criarLiga(_: Resultado, form: FormData): Promise<Resultado
   // abre o app no campeonato da liga nova
   (await cookies()).set(COOKIE_CAMPEONATO, String(campeonato), OPCOES_COOKIE_CAMPEONATO_ESCOLHIDO);
   revalidatePath("/", "layout");
-  redirect(`/ligas/${id}?nova=1`);
+  // primeiro acesso: monta o time e escolhe o uniforme antes (o app leva sozinho), depois cai na liga
+  redirect(perfil ? `/ligas/${id}?nova=1` : "/cadastro");
 }

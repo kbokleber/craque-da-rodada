@@ -1,16 +1,44 @@
+import Link from "next/link";
 import { BotaoSair } from "@/components/BotaoSair";
 import { FormConvite } from "./FormConvite";
 
-export default function SemConvite() {
+/** Primeiro acesso sem liga: cria a própria liga ou entra numa pelo link de convite. */
+export default async function SemConvite({ searchParams }: PageProps<"/auth/sem-convite">) {
+  const invalido = (await searchParams).invalido === "1";
   return (
-    <div className="cartao mt-10 space-y-4 text-center">
-      <div className="text-4xl">🔒</div>
-      <h1 className="text-xl font-bold">Você precisa do link de convite</h1>
+    <div className="cartao mt-10 space-y-5 text-center">
+      <div className="text-4xl">⚽</div>
+      <h1 className="text-xl font-bold">Bem-vindo ao Craque da Rodada</h1>
       <p className="text-sm opacity-80">
-        O Craque da Rodada é uma liga fechada. Abra o link de convite que o admin mandou no grupo (você já está
-        logado, então entra direto) ou cole o link aqui embaixo. Se o link não funcionar, peça um novo ao admin.
+        Para jogar você precisa estar em uma liga. Crie a sua e chame a turma, ou entre na liga de alguém com o link
+        de convite.
       </p>
-      <FormConvite />
+      {invalido && (
+        <p className="text-sm text-red-400" role="alert">
+          Esse link de convite não vale mais. Peça um novo a quem te convidou ou crie a sua liga.
+        </p>
+      )}
+
+      <section className="space-y-2">
+        <Link href="/ligas/nova" className="botao block w-full">
+          Criar minha liga
+        </Link>
+        <p className="text-xs opacity-70">Você vira o dono: manda o convite e confere quem entrou.</p>
+      </section>
+
+      <div className="flex items-center gap-3 text-xs opacity-60">
+        <span className="h-px flex-1 bg-current" />
+        ou
+        <span className="h-px flex-1 bg-current" />
+      </div>
+
+      <section className="space-y-2">
+        <p className="text-sm opacity-80">
+          Recebeu um convite? Abra o link (você já está logado, então entra direto) ou cole aqui embaixo.
+        </p>
+        <FormConvite />
+      </section>
+
       <BotaoSair />
     </div>
   );
