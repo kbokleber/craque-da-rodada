@@ -46,11 +46,13 @@ async function Painel() {
     supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: TipoEscudo | null }>(),
   ]);
 
+  const escudo = meuEscudo?.escudo ?? escudoPadrao(perfil.camisa, perfil.nome_time);
+
   return (
     <div className="space-y-4">
       <header className="flex items-center gap-3">
-        <Escudo escudo={meuEscudo?.escudo ?? escudoPadrao(perfil.camisa, perfil.nome_time)} tamanho={60} />
-        <Camisa camisa={perfil.camisa} tamanho={64} />
+        <Escudo escudo={escudo} tamanho={60} />
+        <Camisa camisa={perfil.camisa} escudo={escudo} tamanho={64} />
         <div>
           <p className="text-sm opacity-70">Olá, {perfil.nome || "craque"}!</p>
           <h1 className="text-2xl font-bold">

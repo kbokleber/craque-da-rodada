@@ -1,4 +1,5 @@
-import type { Camisa as TipoCamisa } from "@/lib/futebol";
+import type { Camisa as TipoCamisa, Escudo as TipoEscudo } from "@/lib/futebol";
+import { Escudo } from "@/components/Escudo";
 
 /** Logo do patrocínio no peito da camisa. */
 export type Patrocinio = { nome: string; logo: string };
@@ -16,14 +17,18 @@ export function Camisa({
   camisa,
   tamanho = 64,
   patrocinio,
+  escudo,
 }: {
   camisa: TipoCamisa;
   tamanho?: number;
   patrocinio?: Patrocinio | null;
+  /** escudo do time, bordado no lado esquerdo do peito (direita de quem olha, como numa camisa de verdade) */
+  escudo?: TipoEscudo | null;
 }) {
   const { modelo, cor1, cor2 } = camisa;
   const id = `c${modelo}${cor1}${cor2}`.replace(/[^a-z0-9]/gi, "");
   const comLogo = !!patrocinio?.logo && tamanho >= TAMANHO_MIN_LOGO;
+  const comEscudo = !!escudo && tamanho >= TAMANHO_MIN_LOGO;
 
   return (
     <svg
@@ -79,14 +84,21 @@ export function Camisa({
       <path d="M38 6.5 L50 16.5 L62 6.5" fill="none" stroke={cor2} strokeWidth="3.6" strokeLinejoin="round" strokeLinecap="round" />
       <path d={CONTORNO} fill="none" stroke="rgba(0,0,0,.5)" strokeWidth="1.6" strokeLinejoin="round" />
 
+      {comEscudo && (
+        <g transform="translate(56 19)">
+          <Escudo escudo={escudo!} tamanho={15} />
+        </g>
+      )}
+
+      {/* patrocínio master: centro do peito, abaixo do escudo */}
       {comLogo && (
         <g>
-          <rect x="34" y="30" width="32" height="21" rx="2.5" fill="#fff" fillOpacity=".95" />
-          <rect x="34" y="30" width="32" height="21" rx="2.5" fill="none" stroke="#000" strokeOpacity=".15" strokeWidth=".8" />
+          <rect x="34" y="39" width="32" height="21" rx="2.5" fill="#fff" fillOpacity=".95" />
+          <rect x="34" y="39" width="32" height="21" rx="2.5" fill="none" stroke="#000" strokeOpacity=".15" strokeWidth=".8" />
           <image
             href={patrocinio!.logo}
             x="35.5"
-            y="31.5"
+            y="40.5"
             width="29"
             height="18"
             preserveAspectRatio="xMidYMid meet"
