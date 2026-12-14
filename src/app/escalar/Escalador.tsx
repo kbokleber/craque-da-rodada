@@ -8,6 +8,7 @@ import {
   FORMACOES,
   minimoParaValorizar,
   moeda,
+  MULT_CAPITAO,
   NOME_POSICAO,
   pontos,
   POSICOES,
@@ -41,6 +42,18 @@ type Props = {
   inicial: { formacao: string; capitao: number; jogadores: number[]; reservas: number[]; luxo: number | null } | null;
   /** nomes de quem estava no time e deixou o clube (ou o campeonato): já saíram da escalação */
   saidas?: string[];
+  /**
+   * Mercado fechado: mostra o time da rodada só para ver, com os pontos (parciais ou finais).
+   * Nada pode ser trocado, removido nem salvo.
+   */
+  somenteLeitura?: {
+    /** total do time na rodada */
+    pontos: number;
+    /** pontos de cada atleta do time que entrou em campo (capitão sem o 1,5x) */
+    pontosPor: Record<number, number>;
+    /** quem contou pontos para o time: titulares que jogaram e reservas que entraram */
+    contam: number[];
+  };
 };
 
 // Cor da etiqueta de cada posição (banco e laterais)
@@ -114,7 +127,8 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
-export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial, saidas = [] }: Props) {
+export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial, saidas = [], somenteLeitura }: Props) {
+  const leitura = !!somenteLeitura;
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
   const clubePorId = useMemo(() => new Map(clubes.map((c) => [c.id, c])), [clubes]);
   // jogo de cada clube na rodada (mandante e visitante apontam para o mesmo jogo)
@@ -162,7 +176,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
   // ordem da lista do mercado: a padrão (quem mais joga primeiro) ou por preço
   const [ordem, setOrdem] = useState<"padrao" | "menor" | "maior">("padrao");
   // sem nenhuma situação calculada ainda, o filtro esvaziaria a lista: some da tela e não filtra
-  const temSituacao = useMemo(() => jogadores.some((j) => j.status), [jogadores]);
+  const temSituacao = useMemo(() => !leitura && jogadores.some((j) => j.status), [jogadores, leitura]);
   const soProvaveis = temSituacao && marcouSoProvaveis;
   // aviso mostrado em popup (resultado do salvar, validações e remoção do time)
   const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string; titulo?: string } | null>(null);
@@ -361,6 +375,13 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     );
   };
 
+  // pontos do atleta na rodada (capitão já com o 1,5x); null se não entrou em campo
+  const pontosDoAtleta = (id: number) => {
+    const p = somenteLeitura?.pontosPor[id];
+    if (p === undefined) return null;
+    return Math.round(p * (id === capitao ? MULT_CAPITAO : 1) * 100) / 100;
+  };
+
   function vaga(
     id: number | null | undefined,
     rotulo: string,
@@ -370,6 +391,17 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     tamanho = 44,
   ) {
     const j = id != null ? porId.get(id) : undefined;
+    if (!j && leitura) {
+      return (
+        <span className="flex flex-col items-center gap-1 opacity-60" aria-label={`${nomeVaga} vazio`}>
+          <span
+            style={{ width: tamanho, height: tamanho }}
+            className="rounded-full border-2 border-dashed border-white/70 bg-black/25"
+          />
+          <span className="rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">{rotulo}</span>
+        </span>
+      );
+    }
     if (!j) {
       return (
         <button onClick={aoAdicionar} className="group flex flex-col items-center gap-1" aria-label={`Escolher ${nomeVaga}`}>
@@ -387,7 +419,9 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     return (
       <button
         onClick={() => setSelecionado(j.id)}
-        className="flex w-full flex-col items-center gap-0.5 active:scale-95"
+        className={`flex w-full flex-col items-center gap-0.5 active:scale-95 ${
+          leitura && !somenteLeitura.contam.includes(j.id) ? "opacity-50" : ""
+        }`}
         aria-label={`${j.nome}, ${nomeVaga}`}
       >
         <span className="relative">
@@ -425,7 +459,13 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
           {j.nome}
         </span>
         <span className="block whitespace-nowrap text-center text-[10px] leading-tight text-white/85 [text-shadow:0_1px_2px_rgba(0,0,0,.9)]">
-          {moeda(j.preco)}
+          {leitura ? (
+            <b className={pontosDoAtleta(j.id)! < 0 ? "text-red-300" : "text-destaque"}>
+              {pontosDoAtleta(j.id) === null ? "–" : pontos(pontosDoAtleta(j.id)!)}
+            </b>
+          ) : (
+            moeda(j.preco)
+          )}
         </span>
         {emBanco && (
           <span
@@ -441,7 +481,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
 
   return (
     <div className="space-y-4">
-      {saidas.length > 0 && (
+      {!leitura && saidas.length > 0 && (
         <div className="cartao border border-yellow-500/60 p-3 text-sm">
           <b>Saíram do seu time:</b> {saidas.join(", ")}.{" "}
           <span className="opacity-80">
@@ -470,14 +510,21 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
             <div className="text-[10px] uppercase tracking-wide opacity-60">Preço do time</div>
             <div className="whitespace-nowrap text-sm font-semibold">{moeda(custo)}</div>
           </div>
-          <div className="px-1 py-2">
-            <div className="text-[10px] uppercase tracking-wide opacity-60">Sobra</div>
-            <div className={`whitespace-nowrap text-sm font-bold ${estourou ? "text-red-400" : "text-verde"}`}>
-              {moeda(saldo)}
+          {leitura ? (
+            <div className="px-1 py-2">
+              <div className="text-[10px] uppercase tracking-wide opacity-60">Pontos</div>
+              <div className="whitespace-nowrap text-sm font-bold text-destaque">{pontos(somenteLeitura.pontos)}</div>
             </div>
-          </div>
+          ) : (
+            <div className="px-1 py-2">
+              <div className="text-[10px] uppercase tracking-wide opacity-60">Sobra</div>
+              <div className={`whitespace-nowrap text-sm font-bold ${estourou ? "text-red-400" : "text-verde"}`}>
+                {moeda(saldo)}
+              </div>
+            </div>
+          )}
         </div>
-        {estourou && (
+        {!leitura && estourou && (
           <p className="rounded-lg bg-red-500/15 px-3 py-2 text-xs font-medium text-red-300" role="alert">
             Seu time está {moeda(-saldo)} acima do orçamento (os preços mudaram desde a última rodada). Troque ou
             remova jogadores até a sobra ficar positiva para conseguir salvar.
@@ -485,7 +532,16 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
         )}
       </div>
 
-      {/* Formações */}
+      {/* Formações (só a escolhida, quando é só para ver) */}
+      {leitura ? (
+        <div className="flex items-center justify-center gap-2 text-sm">
+          <span className="opacity-70">Formação</span>
+          <span className="rounded-full border border-destaque bg-destaque px-3 py-1 font-semibold tabular-nums text-black">
+            {formacao}
+          </span>
+          <span className="opacity-70">· 🔒 só visualização</span>
+        </div>
+      ) : (
       <div className="grid grid-cols-7 gap-1" role="radiogroup" aria-label="Formação">
         {Object.keys(FORMACOES).map((f) => (
           <button
@@ -501,6 +557,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
           </button>
         ))}
       </div>
+      )}
 
       {/* Gramado (o técnico fica no canto, ao lado do goleiro) */}
       <div className="mx-auto w-full max-w-[460px]">
@@ -560,7 +617,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
       <div className="rounded-xl border border-borda bg-card p-3">
         <div className="mb-2 flex items-baseline justify-between">
           <span className="text-sm font-bold">Reservas</span>
-          <span className="text-[11px] opacity-60">não custam cartoletas</span>
+          <span className="text-[11px] opacity-60">{leitura ? "apagado: ficou no banco" : "não custam cartoletas"}</span>
         </div>
         <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${posBanco.length}, minmax(0, 1fr))` }}>
           {posBanco.map((p) => (
@@ -571,6 +628,8 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
         </div>
       </div>
 
+      {!leitura && (
+      <>
       <p className="text-center text-xs leading-relaxed opacity-70">
         Toque num jogador para escolher o capitão (<span className="font-bold text-destaque">C</span>), que vale 1,5
         vez a pontuação. No banco, escolha o reserva de luxo (<span className="text-sky-300">★</span>): se todos os titulares da
@@ -588,6 +647,8 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
           {salvando ? "Salvando..." : "Salvar time"}
         </button>
       </div>
+      </>
+      )}
       {/* Aviso em popup: time salvo ou o que impede de salvar */}
       {mensagem && (
         <div
@@ -666,6 +727,18 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                   {NOME_POSICAO[jogadorSel.posicao]} · {clubePorId.get(jogadorSel.clube_id)?.nome} ·{" "}
                   {moeda(jogadorSel.preco)}
                 </div>
+                {leitura ? (
+                  <div className="mt-1 text-xs">
+                    {pontosDoAtleta(jogadorSel.id) === null ? (
+                      <span className="opacity-70">Ainda não entrou em campo nesta rodada</span>
+                    ) : (
+                      <>
+                        Pontos na rodada: <b>{pontos(pontosDoAtleta(jogadorSel.id)!)}</b>
+                        {capitao === jogadorSel.id && <span className="opacity-70"> (capitão ×1,5)</span>}
+                      </>
+                    )}
+                  </div>
+                ) : (
                 <div className="mt-1 text-xs">
                   {pro ? (
                     <>
@@ -675,6 +748,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                     <span className="opacity-60">🔒 Mínimo para valorizar: recurso PRO</span>
                   )}
                 </div>
+                )}
                 {!jogadorSel.status && temSituacao && jogadorSel.posicao !== "TEC" && (
                   <div className="mt-1 flex items-center gap-1.5 text-xs">
                     <span className="rounded bg-gray-400 px-1.5 text-[10px] font-bold leading-4 text-black">Não provável</span>
@@ -692,6 +766,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                 ×
               </button>
             </div>
+            {!leitura && (
             <div className="grid grid-cols-3 gap-2">
               {selReserva ? (
                 <button
@@ -725,6 +800,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                 Remover
               </button>
             </div>
+            )}
           </div>
         </div>
       )}

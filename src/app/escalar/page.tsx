@@ -4,6 +4,7 @@ import { CAMISA_PADRAO, dataHora, type Clube, type Jogador, type Rodada } from "
 import { Carregando } from "@/components/Carregando";
 import { Contagem } from "@/components/Contagem";
 import { Escalador, type Confronto } from "./Escalador";
+import { MercadoFechado } from "./MercadoFechado";
 
 export default function EscalarPage() {
   return (
@@ -17,14 +18,7 @@ async function Conteudo() {
   const { supabase, perfil, rodada: atual, camp, campeonato } = await exigirMembro();
   const rodada: Rodada | null = atual?.status === "aberta" ? atual : null;
 
-  if (!rodada) {
-    return (
-      <div className="cartao mt-6 text-center">
-        <h1 className="text-xl font-bold">Mercado fechado</h1>
-        <p className="mt-2 text-sm opacity-80">Assim que o admin abrir a próxima rodada você consegue escalar.</p>
-      </div>
-    );
-  }
+  if (!rodada) return <MercadoFechado />;
 
   const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }, { data: partidas }] = await Promise.all([
     supabase
