@@ -86,6 +86,14 @@ async function Painel() {
               ) : (
                 patrocinador.nome
               )}
+              {liga && (
+                <>
+                  {" · "}
+                  <Link href={`/ligas/${liga.id}/uniforme`} className="underline">
+                    trocar
+                  </Link>
+                </>
+              )}
             </p>
           )}
         </div>

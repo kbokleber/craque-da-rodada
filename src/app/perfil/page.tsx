@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
 import { moeda, type Escudo } from "@/lib/futebol";
+import { PatrociniosPorLiga } from "./PatrociniosPorLiga";
 import { BotaoSair } from "@/components/BotaoSair";
 import { Carregando } from "@/components/Carregando";
 import { FormPerfil } from "./FormPerfil";
@@ -63,6 +64,7 @@ async function Conteudo() {
         escudo={meu?.escudo}
         clubes={(clubes ?? []).map((c) => c.nome)}
       />
+      <PatrociniosPorLiga supabase={supabase} usuarioId={perfil.id} />
       <Link href="/senha" className="botao-sec block w-full text-center">
         🔑 Trocar senha
       </Link>

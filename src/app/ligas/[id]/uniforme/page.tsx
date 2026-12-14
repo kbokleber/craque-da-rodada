@@ -33,24 +33,39 @@ async function Conteudo({ params }: { params: PageProps<"/ligas/[id]/uniforme">[
     supabase.rpc("patrocinadores_da_liga", { p_liga: ligaId }),
     supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: Escudo | null }>(),
   ]);
-  // não está nessa liga, ou já escolheu
-  if (!inscricao || inscricao.patrocinador_id) redirect("/");
+  if (!inscricao) redirect("/");
+  // já escolheu antes: está trocando (pode trocar quando quiser)
+  const atual = inscricao.patrocinador_id;
+  const lista = (patrocinadores ?? []) as Patrocinador[];
+  // o atual pode ter saído da lista (venceu ou foi desativado): continua aparecendo para manter
+  if (atual && !lista.some((p) => p.id === atual)) {
+    const { data: antigo } = await supabase.from("patrocinadores").select("*").eq("id", atual).maybeSingle<Patrocinador>();
+    if (antigo) lista.push(antigo);
+  }
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="titulo">Seu uniforme na liga</h1>
-        <p className="text-sm opacity-80">
-          Bem-vindo à liga <strong>{liga?.nome ?? ""}</strong>! Antes de jogar, confira a camisa e o escudo do{" "}
-          <strong>{perfil.nome_time}</strong> e escolha o patrocínio que vai no peito da camisa nesta liga.
-        </p>
+        {atual ? (
+          <p className="text-sm opacity-80">
+            Troque o patrocínio da camisa na liga <strong>{liga?.nome ?? ""}</strong> quando quiser. A camisa e o escudo
+            valem para todas as suas ligas.
+          </p>
+        ) : (
+          <p className="text-sm opacity-80">
+            Bem-vindo à liga <strong>{liga?.nome ?? ""}</strong>! Antes de jogar, confira a camisa e o escudo do{" "}
+            <strong>{perfil.nome_time}</strong> e escolha o patrocínio que vai no peito da camisa nesta liga.
+          </p>
+        )}
       </div>
       <FormUniforme
         ligaId={ligaId}
         nomeTime={perfil.nome_time}
         camisa={perfil.camisa}
         escudo={meu?.escudo ?? null}
-        patrocinadores={(patrocinadores ?? []) as Patrocinador[]}
+        patrocinadores={lista}
+        atual={atual}
       />
     </div>
   );

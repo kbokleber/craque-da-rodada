@@ -21,10 +21,14 @@ export async function salvarUniforme(_: string | null, form: FormData): Promise<
   const { error: erroPerfil } = await supabase.from("perfis").update(uniforme).eq("id", user.id);
   if (erroPerfil) return "Não deu para salvar o uniforme.";
 
-  const { error } = await supabase.rpc("escolher_patrocinio", { p_liga: ligaId, p_patrocinador: patrocinador });
-  if (error) return error.message || "Não deu para salvar o patrocínio.";
+  const atual = Number(form.get("atual")) || null;
+  // manter o mesmo não chama o banco (o atual pode ter vencido e saído da lista)
+  if (patrocinador !== atual) {
+    const { error } = await supabase.rpc("escolher_patrocinio", { p_liga: ligaId, p_patrocinador: patrocinador });
+    if (error) return error.message || "Não deu para salvar o patrocínio.";
+  }
 
   revalidatePath("/", "layout");
-  // se houver outra liga esperando a escolha, o início manda para ela
-  redirect("/");
+  // trocando: volta para Meu time. Na entrada: o início manda para a próxima liga que falta escolher
+  redirect(atual ? "/perfil" : "/");
 }
