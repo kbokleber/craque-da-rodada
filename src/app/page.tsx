@@ -24,7 +24,7 @@ async function Painel() {
   const liga = ligas[0];
 
   // tudo em paralelo: uma ida ao banco em vez de quatro em fila
-  const [{ data: minha }, jogos, { data: ranking }, { data: meuEscudo }] = await Promise.all([
+  const [{ data: minha }, jogos, { data: ranking }, { data: meuEscudo }, { data: inscricao }] = await Promise.all([
     rodada
       ? supabase
           .from("escalacoes")
@@ -44,15 +44,30 @@ async function Painel() {
           .limit(5)
       : Promise.resolve({ data: [] }),
     supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: TipoEscudo | null }>(),
+    // patrocínio da camisa na liga mostrada aqui
+    liga
+      ? supabase
+          .from("liga_membros")
+          .select("patrocinadores(nome, logo_url, link)")
+          .eq("liga_id", liga.id)
+          .eq("usuario_id", perfil.id)
+          .maybeSingle<{ patrocinadores: { nome: string; logo_url: string; link: string } | null }>()
+      : Promise.resolve({ data: null }),
   ]);
 
   const escudo = meuEscudo?.escudo ?? escudoPadrao(perfil.camisa, perfil.nome_time);
+  const patrocinador = inscricao?.patrocinadores ?? null;
 
   return (
     <div className="space-y-4">
       <header className="flex items-center gap-3">
         <Escudo escudo={escudo} tamanho={60} />
-        <Camisa camisa={perfil.camisa} escudo={escudo} tamanho={64} />
+        <Camisa
+          camisa={perfil.camisa}
+          escudo={escudo}
+          patrocinio={patrocinador ? { nome: patrocinador.nome, logo: patrocinador.logo_url } : null}
+          tamanho={72}
+        />
         <div>
           <p className="text-sm opacity-70">Olá, {perfil.nome || "craque"}!</p>
           <h1 className="text-2xl font-bold">
@@ -60,6 +75,18 @@ async function Painel() {
             {perfil.pro && <span className="ml-2 align-middle rounded bg-sky-400 px-1.5 text-xs text-black">PRO</span>}
           </h1>
           <p className="text-sm text-verde">Patrimônio: {moeda(perfil.patrimonio)}</p>
+          {patrocinador && (
+            <p className="text-xs opacity-70">
+              Patrocínio:{" "}
+              {patrocinador.link ? (
+                <a href={patrocinador.link} target="_blank" rel="noopener noreferrer" className="underline">
+                  {patrocinador.nome}
+                </a>
+              ) : (
+                patrocinador.nome
+              )}
+            </p>
+          )}
         </div>
       </header>
 
