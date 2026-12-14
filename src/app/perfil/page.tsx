@@ -16,8 +16,9 @@ export default function PerfilPage() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil } = await exigirMembro();
-  const [{ data: clubes }, { data: meu }] = await Promise.all([
+  const { supabase, perfil, ligas } = await exigirMembro();
+  const liga = ligas[0];
+  const [{ data: clubes }, { data: meu }, { data: inscricao }] = await Promise.all([
     supabase
       .from("clubes")
       .select("nome")
@@ -27,7 +28,17 @@ async function Conteudo() {
       .eq("teste", false)
       .order("nome"),
     supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: Escudo | null }>(),
+    // a camisa de Meu time mostra o patrocínio da liga atual (a mesma do início)
+    liga
+      ? supabase
+          .from("liga_membros")
+          .select("patrocinadores(nome, logo_url)")
+          .eq("liga_id", liga.id)
+          .eq("usuario_id", perfil.id)
+          .maybeSingle<{ patrocinadores: { nome: string; logo_url: string } | null }>()
+      : Promise.resolve({ data: null }),
   ]);
+  const patrocinador = inscricao?.patrocinadores ?? null;
   return (
     <div className="space-y-4">
       <h1 className="titulo">Meu time</h1>
@@ -62,6 +73,7 @@ async function Conteudo() {
         clubeCoracao={perfil.clube_coracao}
         camisa={perfil.camisa}
         escudo={meu?.escudo}
+        patrocinio={patrocinador ? { nome: patrocinador.nome, logo: patrocinador.logo_url } : null}
         clubes={(clubes ?? []).map((c) => c.nome)}
       />
       <PatrociniosPorLiga supabase={supabase} usuarioId={perfil.id} />

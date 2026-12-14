@@ -5,7 +5,7 @@ import type { Patrocinador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { alternarPatrocinador, criarPatrocinador, excluirPatrocinador } from "./actions";
+import { alternarPatrocinador, criarPatrocinador, excluirPatrocinador, tirarFundoDaLogo } from "./actions";
 
 export default function AdminPatrocinadores() {
   return (
@@ -72,7 +72,10 @@ async function Conteudo() {
               </div>
             </div>
             {!p.padrao && (
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                {!p.logo_url.endsWith(".svg") && (
+                  <BotaoAcao acao={tirarFundoDaLogo.bind(null, p.id)}>Tirar fundo</BotaoAcao>
+                )}
                 <BotaoAcao acao={alternarPatrocinador.bind(null, p.id, !p.ativo)}>{p.ativo ? "Desativar" : "Ativar"}</BotaoAcao>
                 <BotaoAcao
                   acao={excluirPatrocinador.bind(null, p.id)}
@@ -93,7 +96,7 @@ async function Conteudo() {
           <input name="nome" className="campo mt-1" maxLength={60} required placeholder="Ex.: Padaria Pão Quente" />
         </label>
         <label className="block text-sm">
-          Logo (PNG, JPG, WEBP ou SVG, até 900 KB; de preferência com fundo transparente)
+          Logo (PNG, JPG, WEBP ou SVG, até 900 KB). O fundo branco ou de uma cor só é removido sozinho.
           <input name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="campo mt-1" required />
         </label>
         <label className="block text-sm">

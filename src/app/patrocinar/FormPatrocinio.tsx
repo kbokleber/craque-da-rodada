@@ -43,7 +43,7 @@ export function FormPatrocinio() {
           />
         </label>
         <label className="block text-sm">
-          Logo (PNG, JPG ou WEBP, até 900 KB; de preferência com fundo transparente ou branco)
+          Logo (PNG, JPG ou WEBP, até 900 KB). Fundo branco ou de uma cor só é removido automaticamente; foto de fundo não.
           <input
             name="logo"
             type="file"
