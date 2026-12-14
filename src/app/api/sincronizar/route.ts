@@ -104,7 +104,9 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
       // todos os jogos terminaram e os scouts chegaram: pontua sozinho
       let pontuada = false;
       if (r.jogos > 0 && r.pendentes === 0 && r.jogadores > 0) {
-        await comLog(
+        // se faltar scout de algum clube (ex.: técnico ou atletas sem dados), o banco recusa e a rodada segue
+        // fechada: fica o erro nos logs e a próxima chamada busca os scouts e tenta de novo, sem parar o resto
+        pontuada = await comLog(
           db,
           camp.id,
           "pontuacao",
@@ -118,8 +120,10 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
             return { rodada: rodada.numero };
           },
           () => ({ resumo: `Rodada ${rodada.numero} pontuada` }),
+        ).then(
+          () => true,
+          () => false,
         );
-        pontuada = true;
       } else if (r.jogadores > 0) {
         // rodada rolando: atualiza as parciais (pontos dos atletas e do técnico) para quem acompanha ao vivo
         const { error } = await db.rpc("atualizar_parciais", { p_numero: rodada.numero, p_campeonato: camp.id });
@@ -132,6 +136,26 @@ async function sincronizarCampeonato(db: ReturnType<typeof createAdminClient>, c
     }
   } else {
     await pular("scouts", "Modo de teste: scouts só pela tela de testes");
+  }
+
+  // conferência: a última rodada pontuada tem todos os técnicos? Repara o que der e avisa nos logs
+  const { data: conferencia, error: erroConferencia } = await db.rpc("conferir_tecnicos", { p_campeonato: camp.id });
+  if (erroConferencia) {
+    await registrarLog(db, { campeonato: camp.id, tarefa: "pontuacao", resultado: "erro", resumo: "Conferência dos técnicos falhou", erro: erroConferencia.message });
+  } else if (conferencia) {
+    const c = conferencia as { rodada: number; reparados: number; pendentes: string[] };
+    await registrarLog(db, {
+      campeonato: camp.id,
+      tarefa: "pontuacao",
+      resultado: "erro",
+      resumo:
+        `Alerta rodada ${c.rodada}: ` +
+        [c.reparados ? `${c.reparados} técnicos estavam sem pontuação e foram corrigidos` : "", c.pendentes.length ? `sem scouts: ${c.pendentes.join(", ")}` : ""]
+          .filter(Boolean)
+          .join("; "),
+      detalhes: c,
+      fonte: "Sistema (conferência dos técnicos)",
+    });
   }
 
   // elencos: 1 vez por dia (e logo na primeira chamada de um campeonato novo). Atletas novos entram com o preço
