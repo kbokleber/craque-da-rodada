@@ -31,10 +31,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
       </p>
     );
   const [{ data: membros }, { data: rodadas }] = await Promise.all([
-    supabase.from("ranking_liga").select("usuario_id").eq("liga_id", ligaSel.id),
+    supabase.from("ranking_liga").select("usuario_id, entrou_em").eq("liga_id", ligaSel.id),
     supabase
       .from("rodadas")
-      .select("numero")
+      .select("numero, fechada_em")
       .eq("campeonato_id", camp)
       .in("status", ["fechada", "pontuada"])
       .order("numero", { ascending: false }),
@@ -51,12 +51,17 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
 
   let linhas: Linha[] = [];
   if (rodadaSel) {
+    // a rodada só conta para quem já estava na liga quando o mercado dela fechou
+    const fechadaEm = rodadas?.find((r) => r.numero === rodadaSel)?.fechada_em as string | null | undefined;
+    const idsRodada = (membros ?? [])
+      .filter((m) => !fechadaEm || new Date(m.entrou_em as string) <= new Date(fechadaEm))
+      .map((m) => m.usuario_id as string);
     const { data } = await supabase
       .from("escalacoes")
       .select("usuario_id, pontos, formacao, perfis(nome, nome_time, camisa)")
       .eq("campeonato_id", camp)
       .eq("rodada", rodadaSel)
-      .in("usuario_id", idsLiga)
+      .in("usuario_id", idsRodada)
       .order("pontos", { ascending: false, nullsFirst: false });
     linhas = (data ?? []).map((e) => {
       const p = e.perfis as unknown as { nome: string; nome_time: string; camisa: TipoCamisa } | null;
