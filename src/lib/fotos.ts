@@ -337,6 +337,7 @@ export function resumoFotos(r: Awaited<ReturnType<typeof atualizarFotos>>) {
       ? `; técnicos: falhou ${t.erro}`
       : `; técnicos: ${t.comNome} de ${t.total} com nome` +
         (t.nomeados ? ` (${t.nomeados} atualizados)` : "") +
+        (t.vagos ? `, ${t.vagos} clubes ficaram sem técnico` : "") +
         (t.erros.length ? `, falhou ${t.erros.slice(0, 3).join("; ")}` : "");
   return `${r.comFoto} de ${r.atletas} atletas com foto (${partes.join(", ")})` + (r.erroFonte ? `; falhou ${r.erroFonte}` : "") + tec;
 }
@@ -401,9 +402,10 @@ type TecnicoNosso = {
 
 /**
  * Dá o nome de verdade aos técnicos (a ESPN não informa técnico). Premier League: Fantasy Premier League (grátis,
- * toda vez). Os outros (e quem a Fantasy não trouxer): API-Football, 1 consulta por clube, só para técnico ainda sem
- * nome ou conferido há mais de uma semana (para pegar troca de técnico). O registro do técnico é o mesmo: só mudam
- * o nome e a foto, então escalações e pontos continuam valendo.
+ * toda vez). Os outros (e quem a Fantasy não trouxer): API-Football, 1 consulta por clube, para técnico ainda sem
+ * nome ou conferido há mais de 3 dias (para pegar troca de técnico). O registro é a vaga de técnico do clube: troca
+ * de técnico só muda o nome e a foto, então escalações e pontos continuam valendo. Clube que a fonte diz estar sem
+ * técnico (demitido, ninguém no lugar ainda) volta para "Técnico do Clube", sem o nome de quem saiu.
  */
 export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
   const { data, error } = await db
@@ -427,11 +429,12 @@ export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
     }
   }
 
-  const SEMANA = 7 * 24 * 3600_000;
+  const DIA = 24 * 3600_000;
+  const desde = (t: TecnicoNosso) => (t.foto_verificada_em ? Date.now() - new Date(t.foto_verificada_em).getTime() : Infinity);
+  // com nome: confere a cada 3 dias. Sem nome: sempre que der (o limite da API-Football pode ter acabado), mas o
+  // clube que a fonte confirmou estar sem técnico só é conferido de novo no dia seguinte
   const pendentes = tecnicos.filter(
-    (t) =>
-      !achados.has(t.clube_id) &&
-      (nomeProvisorioTecnico(t.nome) || !t.foto_verificada_em || Date.now() - new Date(t.foto_verificada_em).getTime() > SEMANA),
+    (t) => !achados.has(t.clube_id) && desde(t) > (nomeProvisorioTecnico(t.nome) ? DIA : 3 * DIA),
   );
   if (pendentes.length && process.env.API_FOOTBALL_KEY && LIGA_AF[camp.espn_liga]) {
     const errosAf: string[] = [];
@@ -459,11 +462,22 @@ export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
 
   const quando = new Date().toISOString();
   let nomeados = 0;
+  let vagos = 0;
   for (const t of tecnicos) {
     const achado = achados.get(t.clube_id);
     if (!achado) {
-      // conferido e sem técnico na fonte: só confere de novo daqui a uma semana
-      if (conferidos.has(t.id)) await db.from("jogadores").update({ foto_verificada_em: quando }).eq("id", t.id);
+      if (!conferidos.has(t.id)) continue;
+      // conferido e o clube está sem técnico: quem saiu não fica no nome (volta o provisório, sem foto)
+      const vago = nomeProvisorioTecnico(t.nome) ? null : `Técnico do ${t.clubes.nome}`;
+      const { error: e } = await db
+        .from("jogadores")
+        .update(vago ? { nome: vago, foto_url: null, foto_verificada_em: quando } : { foto_verificada_em: quando })
+        .eq("id", t.id);
+      if (e) erros.push(`${t.clubes.nome}: ${e.message}`);
+      else if (vago) {
+        t.nome = vago;
+        vagos++;
+      }
       continue;
     }
     const mudou = achado.nome !== t.nome;
@@ -481,6 +495,7 @@ export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
     total: tecnicos.length,
     comNome: tecnicos.filter((t) => !nomeProvisorioTecnico(t.nome)).length,
     nomeados,
+    vagos,
     erros,
   };
 }

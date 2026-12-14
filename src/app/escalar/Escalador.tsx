@@ -39,6 +39,8 @@ type Props = {
   /** plano PRO: mostra o mínimo de pontos para cada atleta valorizar */
   pro: boolean;
   inicial: { formacao: string; capitao: number; jogadores: number[]; reservas: number[]; luxo: number | null } | null;
+  /** nomes de quem estava no time e deixou o clube (ou o campeonato): já saíram da escalação */
+  saidas?: string[];
 };
 
 // Cor da etiqueta de cada posição (banco e laterais)
@@ -112,7 +114,7 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
-export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial }: Props) {
+export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial, saidas = [] }: Props) {
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
   const clubePorId = useMemo(() => new Map(clubes.map((c) => [c.id, c])), [clubes]);
   // jogo de cada clube na rodada (mandante e visitante apontam para o mesmo jogo)
@@ -430,6 +432,15 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
 
   return (
     <div className="space-y-4">
+      {saidas.length > 0 && (
+        <div className="cartao border border-yellow-500/60 p-3 text-sm">
+          <b>Saíram do seu time:</b> {saidas.join(", ")}.{" "}
+          <span className="opacity-80">
+            {saidas.length === 1 ? "Ele deixou o clube" : "Eles deixaram o clube"} (transferência) e não pontua mais. Escolha
+            {saidas.length === 1 ? " um substituto" : " substitutos"} e salve o time.
+          </span>
+        </div>
+      )}
       {/* Cabeçalho do time */}
       <div className="cartao space-y-3 p-3">
         <div className="flex items-center gap-3">
