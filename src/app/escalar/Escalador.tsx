@@ -164,7 +164,8 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
   // sem nenhuma situação calculada ainda, o filtro esvaziaria a lista: some da tela e não filtra
   const temSituacao = useMemo(() => jogadores.some((j) => j.status), [jogadores]);
   const soProvaveis = temSituacao && marcouSoProvaveis;
-  const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
+  // aviso mostrado em popup (resultado do salvar, validações e remoção do time)
+  const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string; titulo?: string } | null>(null);
   const [salvando, iniciar] = useTransition();
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
   // atleta do mercado cujo confronto na rodada está aberto no popup
@@ -269,7 +270,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     setLuxo(null);
     setSelecionado(null);
     setConfirmarLimpar(false);
-    setMensagem({ ok: true, texto: "Time removido. Escale de novo e salve para valer nesta rodada." });
+    setMensagem({ ok: true, titulo: "Time removido", texto: "Escale de novo e salve para valer nesta rodada." });
   }
 
   function salvar() {
@@ -288,7 +289,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
     }
     iniciar(async () => {
       const r = await salvarEscalacao(formacao, escalados, capitao, reservas, luxo && reservas.includes(luxo) ? luxo : null);
-      setMensagem({ ok: r.ok, texto: r.mensagem });
+      setMensagem(r.ok ? { ok: true, titulo: "Time salvo!", texto: "Boa sorte na rodada." } : { ok: false, texto: r.mensagem });
     });
   }
 
@@ -587,10 +588,34 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
           {salvando ? "Salvando..." : "Salvar time"}
         </button>
       </div>
+      {/* Aviso em popup: time salvo ou o que impede de salvar */}
       {mensagem && (
-        <p className={mensagem.ok ? "text-verde" : "text-red-400"} role="status">
-          {mensagem.texto}
-        </p>
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-6"
+          onClick={() => setMensagem(null)}
+        >
+          <div
+            role={mensagem.ok ? "dialog" : "alertdialog"}
+            aria-modal="true"
+            aria-labelledby="titulo-aviso"
+            aria-describedby="texto-aviso"
+            className="w-full max-w-sm rounded-2xl border border-borda bg-background p-5 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`text-4xl ${mensagem.ok ? "text-verde" : "text-red-400"}`} aria-hidden>
+              {mensagem.ok ? "✓" : "!"}
+            </div>
+            <h2 id="titulo-aviso" className={`mt-2 text-lg font-bold ${mensagem.ok ? "text-verde" : "text-red-400"}`}>
+              {mensagem.titulo ?? (mensagem.ok ? "Pronto!" : "Não deu para salvar")}
+            </h2>
+            <p id="texto-aviso" className="mt-2 text-sm opacity-80">
+              {mensagem.texto}
+            </p>
+            <button className="botao mt-5 w-full" onClick={() => setMensagem(null)} autoFocus>
+              OK
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Confirmação para remover o time inteiro */}
