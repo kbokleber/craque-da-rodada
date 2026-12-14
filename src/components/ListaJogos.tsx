@@ -12,7 +12,7 @@ export function ListaJogos({ partidas }: { partidas: Partida[] }) {
         return (
           <li key={p.id} className="flex items-center gap-2 py-2 text-sm">
             <Time t={p.mandante} />
-            <div className="w-20 text-center">
+            <div className="w-16 shrink-0 text-center sm:w-20">
               {placar ? (
                 <span className="font-bold">
                   {p.gols_mandante} × {p.gols_visitante}
@@ -33,13 +33,17 @@ export function ListaJogos({ partidas }: { partidas: Partida[] }) {
 
 function Time({ t, direita }: { t: Partida["mandante"]; direita?: boolean }) {
   return (
-    <div className={`flex flex-1 items-center gap-2 ${direita ? "flex-row-reverse text-right" : ""}`}>
-      {t?.escudo_url ? (
-        <img src={t.escudo_url} alt="" className="h-6 w-6 object-contain" loading="lazy" />
-      ) : (
-        <span className="h-6 w-6" />
-      )}
-      <span className="font-medium">{t?.sigla ?? "?"}</span>
+    <div className={`min-w-0 flex-1 ${direita ? "text-right" : ""}`}>
+      <div className={`flex items-center gap-2 ${direita ? "flex-row-reverse" : ""}`}>
+        {t?.escudo_url ? (
+          <img src={t.escudo_url} alt="" className="h-6 w-6 shrink-0 object-contain" loading="lazy" />
+        ) : (
+          <span className="h-6 w-6 shrink-0" />
+        )}
+        <span className="font-medium">{t?.sigla ?? "?"}</span>
+      </div>
+      {/* nome completo embaixo da sigla: ajuda a reconhecer times de fora (ex.: Premier League) */}
+      {t?.nome && <div className="mt-0.5 break-words text-[11px] leading-tight opacity-70 sm:text-xs">{t.nome}</div>}
     </div>
   );
 }
