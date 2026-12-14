@@ -51,6 +51,7 @@ async function Conteudo() {
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar a migração 0036_pagamentos_pix.sql no Supabase.</p>;
   }
+  const valor = (v: number | undefined) => Number(v ?? 0).toFixed(2).replace(".", ",");
   const quando = (d: string) =>
     new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
@@ -133,11 +134,11 @@ async function Conteudo() {
         <div className="grid grid-cols-3 gap-2">
           <label className="block text-sm">
             PRO (R$ por mês)
-            <input name="pro_valor" defaultValue={config?.pro_valor ?? 0} inputMode="decimal" className="campo mt-1" />
+            <input name="pro_valor" defaultValue={valor(config?.pro_valor)} inputMode="decimal" className="campo mt-1" />
           </label>
           <label className="block text-sm">
             Patrocínio (R$)
-            <input name="patrocinio_valor" defaultValue={config?.patrocinio_valor ?? 0} inputMode="decimal" className="campo mt-1" />
+            <input name="patrocinio_valor" defaultValue={valor(config?.patrocinio_valor)} inputMode="decimal" className="campo mt-1" />
           </label>
           <label className="block text-sm">
             Patrocínio vale (dias)

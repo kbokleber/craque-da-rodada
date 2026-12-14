@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { exigirAdmin } from "@/lib/sessao";
 import type { Resultado } from "../actions";
 
+/** "19,90", "1.234,50" ou "19.9" (como o banco devolve). */
 function num(v: FormDataEntryValue | null) {
-  return Number(String(v ?? "").replace(/\./g, "").replace(",", "."));
+  const texto = String(v ?? "").trim();
+  return Number(texto.includes(",") ? texto.replace(/\./g, "").replace(",", ".") : texto);
 }
 
 export async function salvarPrecos(_: Resultado, form: FormData): Promise<Resultado> {
