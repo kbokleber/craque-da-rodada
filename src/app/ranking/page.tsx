@@ -4,8 +4,8 @@ import { exigirMembro } from "@/lib/sessao";
 import { moeda, pontos } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
-import { Camisa } from "@/components/Camisa";
-import { CAMISA_PADRAO, type Camisa as TipoCamisa } from "@/lib/futebol";
+import { Escudo } from "@/components/Escudo";
+import { CAMISA_PADRAO, escudoPadrao, type Camisa as TipoCamisa, type Escudo as TipoEscudo } from "@/lib/futebol";
 import { NomeTime } from "@/components/NomeTime";
 
 export default function RankingPage({ searchParams }: PageProps<"/ranking">) {
@@ -40,6 +40,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
       .order("numero", { ascending: false }),
   ]);
   const idsLiga = (membros ?? []).map((m) => m.usuario_id as string);
+  const { data: escudos } = await supabase
+    .from("perfis")
+    .select("id, escudo")
+    .in("id", idsLiga)
+    .returns<{ id: string; escudo: TipoEscudo | null }[]>();
+  const escudoDe = new Map((escudos ?? []).map((e) => [e.id, e.escudo]));
   const link = (q: Record<string, string | number>) =>
     `/ranking?${new URLSearchParams(Object.entries({ liga: ligaSel.id, ...q }).map(([k, v]) => [k, String(v)]))}`;
 
@@ -120,7 +126,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
               className="flex items-center gap-3 px-4 py-3"
             >
             <span className="w-6 text-center font-bold opacity-70">{i + 1}</span>
-            <Camisa camisa={l.camisa} tamanho={36} />
+            <Escudo escudo={escudoDe.get(l.id) ?? escudoPadrao(l.camisa, l.time)} tamanho={36} />
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold">
                 <NomeTime time={l.time} dono={l.dono} />

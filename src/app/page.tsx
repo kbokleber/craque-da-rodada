@@ -4,9 +4,10 @@ import { exigirMembro } from "@/lib/sessao";
 import { NOME_STATUS, partidasDaRodada } from "@/lib/dados";
 import { ListaJogos } from "@/components/ListaJogos";
 import { Contagem } from "@/components/Contagem";
-import { dataHora, moeda, pontos } from "@/lib/futebol";
+import { dataHora, escudoPadrao, moeda, pontos, type Escudo as TipoEscudo } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
+import { Escudo } from "@/components/Escudo";
 import { NomeTime, nomeEhDoEmail } from "@/components/NomeTime";
 import { ConvitesLiga } from "@/components/ConvitesLiga";
 
@@ -23,7 +24,7 @@ async function Painel() {
   const liga = ligas[0];
 
   // tudo em paralelo: uma ida ao banco em vez de quatro em fila
-  const [{ data: minha }, jogos, { data: ranking }] = await Promise.all([
+  const [{ data: minha }, jogos, { data: ranking }, { data: meuEscudo }] = await Promise.all([
     rodada
       ? supabase
           .from("escalacoes")
@@ -42,11 +43,13 @@ async function Painel() {
           .order("pontos", { ascending: false })
           .limit(5)
       : Promise.resolve({ data: [] }),
+    supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: TipoEscudo | null }>(),
   ]);
 
   return (
     <div className="space-y-4">
       <header className="flex items-center gap-3">
+        <Escudo escudo={meuEscudo?.escudo ?? escudoPadrao(perfil.camisa, perfil.nome_time)} tamanho={60} />
         <Camisa camisa={perfil.camisa} tamanho={64} />
         <div>
           <p className="text-sm opacity-70">Olá, {perfil.nome || "craque"}!</p>

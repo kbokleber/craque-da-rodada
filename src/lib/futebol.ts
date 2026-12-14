@@ -127,6 +127,60 @@ export const MODELOS_CAMISA: { id: ModeloCamisa; nome: string }[] = [
 ];
 export const CAMISA_PADRAO: Camisa = { modelo: "lisa", cor1: "#16a34a", cor2: "#ffffff" };
 
+export type FormatoEscudo = "classico" | "moderno" | "redondo" | "europeu";
+export type PadraoEscudo = "liso" | "listras" | "faixa" | "diagonal" | "metade";
+export type SimboloEscudo = "estrela" | "bola" | "coroa" | "raio" | "trofeu" | "sigla";
+/** Escudo do time, montado pelo usuário (como no Cartola). cor3 é a cor do símbolo. */
+export type Escudo = {
+  formato: FormatoEscudo;
+  padrao: PadraoEscudo;
+  simbolo: SimboloEscudo;
+  cor1: string;
+  cor2: string;
+  cor3: string;
+  /** até 3 letras, usada quando o símbolo é "sigla" */
+  sigla?: string;
+};
+export const FORMATOS_ESCUDO: { id: FormatoEscudo; nome: string }[] = [
+  { id: "classico", nome: "Clássico" },
+  { id: "moderno", nome: "Moderno" },
+  { id: "europeu", nome: "Europeu" },
+  { id: "redondo", nome: "Redondo" },
+];
+export const PADROES_ESCUDO: { id: PadraoEscudo; nome: string }[] = [
+  { id: "liso", nome: "Liso" },
+  { id: "listras", nome: "Listras" },
+  { id: "faixa", nome: "Faixa" },
+  { id: "diagonal", nome: "Diagonal" },
+  { id: "metade", nome: "Metade" },
+];
+export const SIMBOLOS_ESCUDO: { id: SimboloEscudo; nome: string }[] = [
+  { id: "estrela", nome: "Estrela" },
+  { id: "bola", nome: "Bola" },
+  { id: "coroa", nome: "Coroa" },
+  { id: "raio", nome: "Raio" },
+  { id: "trofeu", nome: "Troféu" },
+  { id: "sigla", nome: "Sigla" },
+];
+/** Escudo de quem ainda não montou o seu: segue as cores da camisa. */
+export function escudoPadrao(camisa: Camisa, nomeTime = ""): Escudo {
+  return {
+    formato: "classico",
+    padrao: "liso",
+    simbolo: "estrela",
+    cor1: camisa.cor1,
+    cor2: camisa.cor2,
+    cor3: camisa.cor2,
+    sigla: siglaDoTime(nomeTime),
+  };
+}
+/** Iniciais do nome do time (até 3 letras). */
+export function siglaDoTime(nome: string) {
+  const palavras = nome.trim().split(/\s+/).filter((p) => p.length > 2 || /^[A-Z]/.test(p));
+  const sigla = (palavras.length > 1 ? palavras.map((p) => p[0]).join("") : (palavras[0] ?? "")).slice(0, 3);
+  return sigla.toUpperCase();
+}
+
 export type MembroTime = { id: number; posicao: Posicao; reserva: boolean; luxo: boolean };
 
 /**
