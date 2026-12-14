@@ -1,15 +1,18 @@
 import Link from "next/link";
 
-/** Quem não é PRO joga em 1 liga por campeonato (regra no banco: limite_ligas_sem_pro). */
-export function AvisoLimiteLigas({ campeonato }: { campeonato?: string | null }) {
+/**
+ * Quem não é PRO participa de 1 liga no total, contando a que criou e as que entrou por convite
+ * (regra no banco: limite_ligas_sem_pro e o gatilho limitar_ligas_por_usuario).
+ */
+export function AvisoLimiteLigas({ acao, jaCriou = false }: { acao: "criar" | "entrar"; jaCriou?: boolean }) {
   return (
     <div className="space-y-2 text-sm">
       <p>
-        Sem o PRO você joga em <strong>1 liga{campeonato ? ` no ${campeonato}` : " por campeonato"}</strong>, e você
-        já está em uma.
+        Sem o PRO você participa de <strong>1 liga</strong>, e você já {jaCriou ? "criou a sua" : "está em uma"}.{" "}
+        {acao === "criar" ? "Por isso não dá para criar outra liga." : "Por isso não dá para entrar nesta liga."}
       </p>
       <p className="text-sky-400">
-        ⭐ Vire PRO para participar de quantas ligas quiser. Fale com o admin para liberar o seu PRO.
+        ⭐ Vire PRO para criar e participar de quantas ligas quiser. Fale com o admin para liberar o seu PRO.
       </p>
       <Link href="/ligas" className="botao-sec block w-full text-center">
         Ver minhas ligas

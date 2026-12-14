@@ -15,15 +15,13 @@ export default function NovaLiga() {
 }
 
 async function Conteudo() {
-  const { supabase } = await exigirCadastrado();
-  const { data } = await supabase.from("campeonatos").select("id, nome").eq("ativo", true).order("id");
-  // sem PRO: 1 liga por campeonato, contando a que a pessoa cria
-  const todos = data ?? [];
-  const noLimite = await Promise.all(
-    todos.map(async (c) => (await supabase.rpc("limite_ligas_atingido", { p_campeonato: c.id })).data === true),
-  );
-  const campeonatos = todos.filter((_, i) => !noLimite[i]);
-  const bloqueados = todos.filter((_, i) => noLimite[i]).map((c) => c.nome);
+  const { supabase, perfil } = await exigirCadastrado();
+  // sem PRO: 1 liga no total, contando as que a pessoa criou e as que entrou por convite
+  const [{ data: campeonatos }, { data: noLimite }, { count: criadas }] = await Promise.all([
+    supabase.from("campeonatos").select("id, nome").eq("ativo", true).order("id"),
+    supabase.rpc("limite_ligas_atingido"),
+    supabase.from("ligas").select("id", { count: "exact", head: true }).eq("dono_id", perfil.id),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -32,21 +30,21 @@ async function Conteudo() {
         Você vira o dono da liga: manda o convite, confere quem entrou e, se cobrar inscrição, confirma o Pix de cada
         um. A liga é fechada, só entra quem você convidar.
       </p>
-      {campeonatos.length ? (
+      {noLimite === true ? (
+        <section className="cartao">
+          <AvisoLimiteLigas acao="criar" jaCriou={(criadas ?? 0) > 0} />
+        </section>
+      ) : (
         <section className="cartao space-y-3">
-          {bloqueados.length > 0 && (
+          {!perfil.pro && (
             <p className="text-xs opacity-80">
-              Sem o PRO você joga em 1 liga por campeonato, e já está em uma no {bloqueados.join(" e no ")}.{" "}
-              <span className="text-sky-400">⭐ Vire PRO para criar e participar de quantas ligas quiser.</span>
+              Sem o PRO você participa de 1 liga: criando esta, você não entra em outras por convite.{" "}
+              <span className="text-sky-400">⭐ Com o PRO, em quantas ligas quiser.</span>
             </p>
           )}
           <FormAcao acao={criarLiga} botao="Criar liga">
-            <CamposLiga campeonatos={campeonatos} />
+            <CamposLiga campeonatos={campeonatos ?? []} />
           </FormAcao>
-        </section>
-      ) : (
-        <section className="cartao">
-          <AvisoLimiteLigas />
         </section>
       )}
     </div>
