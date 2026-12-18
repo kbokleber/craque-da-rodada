@@ -55,7 +55,10 @@ async function Conteudo() {
     ultimo?.status === "aguardando" &&
     !!ultimo.mp_id &&
     !!ultimo.pix_expira &&
-    new Date(ultimo.pix_expira).getTime() > agora
+    new Date(ultimo.pix_expira).getTime() > agora &&
+    // preço mudou no admin depois que o PIX foi gerado: mostra o preço novo (o botão gera outro PIX)
+    !!config &&
+    Number(ultimo.valor) === Number(config.pro_valor)
       ? ultimo
       : null;
   const acabouDePagar =
