@@ -158,10 +158,6 @@ async function Conteudo() {
             {mercadoPagoAtivo() ? <span className="text-verde">automático pelo Mercado Pago</span> : <span className="text-amber-300">manual pela chave PIX (Mercado Pago não configurado)</span>}
           </li>
         </ul>
-        <label className="block text-sm">
-          Chave PIX (aparece para quem vai pagar quando o Mercado Pago não está ligado)
-          <input name="chave_pix" defaultValue={config?.chave_pix ?? ""} className="campo mt-1" maxLength={140} />
-        </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm">
             PRO (R$ por mês)

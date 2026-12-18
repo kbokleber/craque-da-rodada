@@ -20,13 +20,14 @@ export async function salvarPrecos(_: Resultado, form: FormData): Promise<Result
   const { error } = await supabase
     .from("configuracao")
     .update({
-      chave_pix: String(form.get("chave_pix") ?? "").trim().slice(0, 140),
       pro_valor: pro,
       patrocinio_valor: patrocinio,
     })
     .eq("id", 1);
   if (error) return { ok: false, mensagem: error.message };
   revalidatePath("/admin/pagamentos");
+  revalidatePath("/pro");
+  revalidatePath("/patrocinar");
   return { ok: true, mensagem: "Salvo." };
 }
 
