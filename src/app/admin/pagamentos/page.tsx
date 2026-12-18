@@ -4,7 +4,7 @@ import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
+import { campeonatosPatrocinaveis, nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
 import { mercadoPagoAtivo } from "@/lib/mercadopago";
 import { confirmarPagamento, recusarPagamento, salvarPrecos } from "./actions";
 
@@ -30,7 +30,7 @@ const ROTULO: Record<Pagamento["status"], string> = {
 
 async function Conteudo() {
   const { supabase } = await exigirAdmin();
-  const [{ data: config }, { data: abertos, error }, { data: historico }] = await Promise.all([
+  const [{ data: config }, { data: abertos, error }, { data: historico }, campeonatos] = await Promise.all([
     supabase
       .from("configuracao")
       .select("chave_pix, pro_valor, patrocinio_valor")
@@ -51,10 +51,24 @@ async function Conteudo() {
       .order("resolvido_em", { ascending: false })
       .limit(20)
       .returns<Linha[]>(),
+    campeonatosPatrocinaveis(),
   ]);
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar as migrações de pagamentos (0036 e 0042) no Supabase.</p>;
   }
+  // mesmas regras das páginas /pro e /patrocinar
+  const automatico = mercadoPagoAtivo();
+  const pagamentoOk = automatico || !!config?.chave_pix;
+  const situacao = (preco: number, pagamento: boolean, temCampeonato: boolean, aberto: string) =>
+    preco <= 0 ? (
+      <span className="text-red-400">fechado (preço R$ 0)</span>
+    ) : !pagamento ? (
+      <span className="text-red-400">fechado (pagamento não configurado)</span>
+    ) : !temCampeonato ? (
+      <span className="text-red-400">fechado (nenhum campeonato ativo)</span>
+    ) : (
+      <span className="text-verde">{aberto}</span>
+    );
   const valor = (v: number | undefined) => Number(v ?? 0).toFixed(2).replace(".", ",");
   const quando = (d: string) =>
     new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -119,7 +133,7 @@ async function Conteudo() {
   return (
     <div className="space-y-4">
       <div className="cartao text-sm">
-        {mercadoPagoAtivo() ? (
+        {automatico ? (
           <>
             Pagamento automático pelo <strong>Mercado Pago</strong> ligado: o PIX é gerado na hora e, quando cai, o PRO é
             liberado por 1 mês, ou a logo entra nas ligas do campeonato escolhido, valendo todas as rodadas da temporada.
@@ -146,16 +160,20 @@ async function Conteudo() {
       <FormAcao acao={salvarPrecos} botao="Salvar preços" className="cartao space-y-3">
         <p className="font-semibold">Preços de venda</p>
         <ul className="space-y-1 text-sm">
-          <li>
-            PRO: {Number(config?.pro_valor ?? 0) > 0 ? <span className="text-verde">à venda em /pro</span> : <span className="text-red-400">fechado (preço R$ 0)</span>}
-          </li>
+          <li>PRO: {situacao(Number(config?.pro_valor ?? 0), pagamentoOk, true, "à venda em /pro")}</li>
           <li>
             Patrocínio:{" "}
-            {Number(config?.patrocinio_valor ?? 0) > 0 ? <span className="text-verde">aberto em /patrocinar</span> : <span className="text-red-400">fechado (preço R$ 0)</span>}
+            {situacao(Number(config?.patrocinio_valor ?? 0), pagamentoOk, campeonatos.length > 0, "aberto em /patrocinar")}
           </li>
           <li>
             Pagamento:{" "}
-            {mercadoPagoAtivo() ? <span className="text-verde">automático pelo Mercado Pago</span> : <span className="text-amber-300">manual pela chave PIX (Mercado Pago não configurado)</span>}
+            {automatico ? (
+              <span className="text-verde">automático pelo Mercado Pago</span>
+            ) : pagamentoOk ? (
+              <span className="text-amber-300">manual pela chave PIX (Mercado Pago não configurado)</span>
+            ) : (
+              <span className="text-red-400">não configurado (falta o MERCADOPAGO_ACCESS_TOKEN no servidor)</span>
+            )}
           </li>
         </ul>
         <div className="grid grid-cols-2 gap-2">
