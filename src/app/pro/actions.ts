@@ -72,19 +72,3 @@ export async function gerarPixPro() {
   revalidatePath("/pro");
   return null;
 }
-
-/** "Já paguei" (PIX do Mercado Pago): confere na hora se o pagamento caiu. */
-export async function conferirPixPro() {
-  const { perfil } = await exigirCadastrado();
-  const pedido = await pedidoAberto(perfil.id);
-  if (!pedido?.mp_id) return null;
-  try {
-    if (await conferirPagamentoMP(pedido.mp_id)) {
-      revalidatePath("/pro");
-      return null;
-    }
-  } catch {
-    return { ok: false, mensagem: "Não deu para conferir agora. Tente de novo em instantes." };
-  }
-  return { ok: false, mensagem: "Ainda não recebemos o PIX. Se já pagou, aguarde alguns segundos." };
-}
