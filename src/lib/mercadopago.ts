@@ -8,7 +8,7 @@ export { assinaturaValida } from "@/lib/mercadopagoUtil";
 // API de Orders (a de Payments vai ser descontinuada)
 const API = "https://api.mercadopago.com/v1/orders";
 // tempo para pagar o PIX gerado (mínimo do Mercado Pago: 30 min); depois disso a página gera outro
-const VALIDADE_MIN = 60;
+const VALIDADE_MIN = 30;
 
 /** O pagamento automático só liga com o Access Token de produção cadastrado no servidor. */
 export function mercadoPagoAtivo() {

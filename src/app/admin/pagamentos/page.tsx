@@ -217,7 +217,7 @@ async function Conteudo() {
         <h2 className="mb-1 font-semibold">PIX gerados, esperando pagamento ({esperando.length})</h2>
         <p className="mb-2 text-xs opacity-60">
           Não precisa fazer nada: quando o PIX cai, o Mercado Pago avisa e o PRO ou a logo é liberado sozinho. PIX não pago
-          vence em 1 hora.
+          vence em 30 minutos.
         </p>
         {esperando.length ? (
           <ul className="cartao divide-y divide-borda p-0">{esperando.map((p) => item(p, false))}</ul>
