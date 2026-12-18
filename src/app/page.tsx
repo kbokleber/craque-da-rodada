@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VitrinePatrocinadores } from "@/components/VitrinePatrocinadores";
 import { Suspense } from "react";
 import { exigirMembro } from "@/lib/sessao";
 import { NOME_STATUS, partidasDaRodada } from "@/lib/dados";
@@ -182,6 +183,10 @@ async function Painel() {
           ))}
         </ol>
       </section>
+
+      <Suspense fallback={null}>
+        <VitrinePatrocinadores campeonatoId={camp} nomeCampeonato={campeonato?.nome} />
+      </Suspense>
 
       <Link href="/regras" className="botao-sec w-full">
         📖 Regras do jogo
