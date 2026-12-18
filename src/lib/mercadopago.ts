@@ -52,6 +52,21 @@ export async function garantirPix(p: Pagamento): Promise<Pagamento> {
   if (p.status !== "aguardando" && p.status !== "informado") return p;
   if (p.mp_id && p.pix_copia_cola && p.pix_expira && new Date(p.pix_expira).getTime() > Date.now() + 60_000) return p;
 
+  const db = createAdminClient();
+  const salvar = async (novo: Partial<Pagamento>) => {
+    const { error } = await db.from("pagamentos").update(novo).eq("id", p.id);
+    if (error) throw new Error(error.message);
+    return { ...p, ...novo };
+  };
+
+  // pedido criado, mas o Mercado Pago ainda estava gerando o PIX: busca de novo o mesmo pedido
+  if (p.mp_id && !p.pix_copia_cola && p.pix_expira && new Date(p.pix_expira).getTime() > Date.now() + 60_000) {
+    const mp = await chamar<PedidoMP>(`${API}/${encodeURIComponent(p.mp_id)}`);
+    const dados = mp.transactions?.payments?.[0]?.payment_method;
+    if (!dados?.qr_code) return p;
+    return salvar({ pix_copia_cola: dados.qr_code, pix_qr: dados.qr_code_base64 ?? null });
+  }
+
   const expira = new Date(Date.now() + VALIDADE_MIN * 60_000);
   const valor = Number(p.valor).toFixed(2);
   const mp = await chamar<PedidoMP>(API, {
@@ -70,18 +85,14 @@ export async function garantirPix(p: Pagamento): Promise<Pagamento> {
       payer: { email: p.email || "pagador@craquedarodada.com.br", first_name: p.nome || undefined },
     }),
   });
+  // o QR code pode ainda não ter vindo (o Mercado Pago gera em segundo plano): guarda o pedido e busca depois
   const dados = mp.transactions?.payments?.[0]?.payment_method;
-  if (!dados?.qr_code) throw new Error("O Mercado Pago não devolveu o código PIX.");
-
-  const novo = {
+  return salvar({
     mp_id: String(mp.id),
-    pix_copia_cola: dados.qr_code,
-    pix_qr: dados.qr_code_base64 ?? null,
+    pix_copia_cola: dados?.qr_code ?? null,
+    pix_qr: dados?.qr_code_base64 ?? null,
     pix_expira: expira.toISOString(),
-  };
-  const { error } = await createAdminClient().from("pagamentos").update(novo).eq("id", p.id);
-  if (error) throw new Error(error.message);
-  return { ...p, ...novo };
+  });
 }
 
 /**
@@ -95,11 +106,13 @@ export async function conferirPagamentoMP(mpId: string): Promise<boolean> {
   if (mp.status !== "processed" || mp.status_detail !== "accredited" || !mp.external_reference) return false;
 
   const db = createAdminClient();
-  const { data: p } = await db
+  const { data: p, error: erroBusca } = await db
     .from("pagamentos")
     .select("id, valor, status, mp_id")
     .eq("id", mp.external_reference)
     .maybeSingle<Pick<Pagamento, "id" | "valor" | "status" | "mp_id">>();
+  // falha do banco: erro (o webhook responde 500 e o Mercado Pago tenta de novo)
+  if (erroBusca) throw new Error(erroBusca.message);
   if (!p) return false;
   if (p.status === "confirmado") return true;
   // pedido pago com valor menor que o pedido não libera (fica para o admin olhar)
@@ -108,7 +121,7 @@ export async function conferirPagamentoMP(mpId: string): Promise<boolean> {
   // o pedido pode ter gerado outro PIX depois (o anterior venceu, mas foi pago): vale o que foi pago
   if (p.mp_id !== String(mp.id)) {
     const { error } = await db.from("pagamentos").update({ mp_id: String(mp.id) }).eq("id", p.id);
-    if (error) return false;
+    if (error) throw new Error(error.message);
   }
   const { error } = await db.rpc("confirmar_pagamento_mercadopago", { p_pagamento: p.id, p_mp_id: String(mp.id) });
   if (error) throw new Error(error.message);

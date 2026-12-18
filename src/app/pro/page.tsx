@@ -4,7 +4,7 @@ import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
 import { configPagamentos, reais, type Pagamento } from "@/lib/pagamentos";
-import { mercadoPagoAtivo } from "@/lib/mercadopago";
+import { garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
 import { conferirPixPro, gerarPixPro, informarPagamentoPro } from "./actions";
 
 export default function PaginaPro() {
@@ -18,7 +18,7 @@ export default function PaginaPro() {
 async function Conteudo() {
   const { supabase, perfil } = await exigirCadastrado();
   const automatico = mercadoPagoAtivo();
-  const [config, { data: pendente }, { data: ultimo }] = await Promise.all([
+  const [config, { data: pendente }, { data: ultimoLido }] = await Promise.all([
     configPagamentos(),
     supabase
       .from("pagamentos")
@@ -40,10 +40,15 @@ async function Conteudo() {
       .maybeSingle<Pagamento>(),
   ]);
   const agora = new Date().getTime();
+  // o Mercado Pago ainda estava gerando o PIX quando o pedido foi criado: busca o QR code agora
+  const ultimo =
+    automatico && ultimoLido?.status === "aguardando" && ultimoLido.mp_id && !ultimoLido.pix_copia_cola
+      ? await garantirPix(ultimoLido).catch(() => ultimoLido)
+      : ultimoLido;
   const pixAberto =
     automatico &&
     ultimo?.status === "aguardando" &&
-    !!ultimo.pix_copia_cola &&
+    !!ultimo.mp_id &&
     !!ultimo.pix_expira &&
     new Date(ultimo.pix_expira).getTime() > agora
       ? ultimo
@@ -78,7 +83,7 @@ async function Conteudo() {
       ) : automatico && pixAberto ? (
         <PixMercadoPago
           valor={reais(pixAberto.valor)}
-          copiaCola={pixAberto.pix_copia_cola!}
+          copiaCola={pixAberto.pix_copia_cola}
           qr={pixAberto.pix_qr}
           expira={pixAberto.pix_expira!}
           conferir={conferirPixPro}

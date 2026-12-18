@@ -39,9 +39,13 @@ export async function gerarPixPro() {
 
   const db = createAdminClient();
   let pedido = await pedidoAberto(perfil.id);
-  // preço mudou desde o último PIX: começa um pedido novo
+  // preço mudou desde o último PIX: começa um pedido novo. O antigo fica como está (sem recusar),
+  // para ainda ser liberado se o PIX dele já tiver sido pago e o aviso estiver atrasado.
   if (pedido && Number(pedido.valor) !== config.pro_valor) {
-    await db.from("pagamentos").update({ status: "recusado", resolvido_em: new Date().toISOString() }).eq("id", pedido.id);
+    if (pedido.mp_id && (await conferirPagamentoMP(pedido.mp_id).catch(() => false))) {
+      revalidatePath("/pro");
+      return null;
+    }
     pedido = null;
   }
   if (!pedido) {

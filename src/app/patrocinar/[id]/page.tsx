@@ -56,7 +56,7 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
         </div>
       )}
 
-      {pix?.pix_copia_cola && pix.pix_expira && (
+      {pix?.mp_id && pix.pix_expira && (
         <PixMercadoPago
           valor={reais(pix.valor)}
           copiaCola={pix.pix_copia_cola}
@@ -65,7 +65,7 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
           conferir={conferirPixPatrocinio.bind(null, pedido.id)}
         />
       )}
-      {pedido.status === "aguardando" && !pix?.pix_copia_cola && config?.chave_pix && (
+      {pedido.status === "aguardando" && !pix?.mp_id && config?.chave_pix && (
         <div className="cartao space-y-3 text-sm">
           <p>
             Faça um PIX de <strong>{reais(pedido.valor)}</strong> para a chave abaixo e depois toque em{" "}

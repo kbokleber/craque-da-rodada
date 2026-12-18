@@ -57,6 +57,8 @@ begin
   if not exists (select 1 from pagamentos where id = p_pagamento and mp_id = p_mp_id) then
     raise exception 'Pagamento não encontrado.';
   end if;
+  -- o dinheiro caiu: vale mesmo que o pedido tenha sido recusado antes (ex.: aviso atrasado)
+  update pagamentos set status = 'aguardando', resolvido_em = null where id = p_pagamento and status = 'recusado';
   perform liberar_pagamento(p_pagamento);
 end;
 $$;

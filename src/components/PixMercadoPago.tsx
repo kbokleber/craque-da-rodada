@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 
 type Props = {
   valor: string;
-  copiaCola: string;
+  /** null enquanto o Mercado Pago ainda gera o PIX (a página relê sozinha). */
+  copiaCola: string | null;
   qr: string | null;
   expira: string;
   /** Confere no Mercado Pago na hora (caso o aviso automático demore). */
@@ -30,6 +31,10 @@ export function PixMercadoPago({ valor, copiaCola, qr, expira, conferir }: Props
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  if (!copiaCola) {
+    return <p className="cartao text-sm">Gerando o PIX de {valor}... só um instante.</p>;
+  }
 
   return (
     <div className="cartao space-y-3 text-sm">
