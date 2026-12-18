@@ -18,8 +18,13 @@ export async function salvarUniforme(_: string | null, form: FormData): Promise<
   const uniforme = lerUniforme(form);
   if (typeof uniforme === "string") return uniforme;
 
-  const { error: erroPerfil } = await supabase.from("perfis").update(uniforme).eq("id", user.id);
-  if (erroPerfil) return "Não deu para salvar o uniforme.";
+  // camisa e escudo valem só nesta liga (o do perfil fica como padrão para as ligas novas)
+  const { error: erroUniforme } = await supabase.rpc("salvar_uniforme_liga", {
+    p_liga: ligaId,
+    p_camisa: uniforme.camisa,
+    p_escudo: uniforme.escudo,
+  });
+  if (erroUniforme) return erroUniforme.message || "Não deu para salvar o uniforme.";
 
   const atual = Number(form.get("atual")) || null;
   // manter o mesmo não chama o banco (o atual pode ter vencido e saído da lista)

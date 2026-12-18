@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { exigirCadastrado } from "@/lib/sessao";
-import type { Escudo, Patrocinador } from "@/lib/futebol";
+import type { Camisa as TipoCamisa, Escudo, Patrocinador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { FormUniforme } from "./FormUniforme";
 
@@ -25,10 +25,10 @@ async function Conteudo({ params }: { params: PageProps<"/ligas/[id]/uniforme">[
   const [{ data: inscricao }, { data: liga }, { data: patrocinadores }, { data: meu }] = await Promise.all([
     supabase
       .from("liga_membros")
-      .select("patrocinador_id")
+      .select("patrocinador_id, camisa, escudo")
       .eq("liga_id", ligaId)
       .eq("usuario_id", perfil.id)
-      .maybeSingle<{ patrocinador_id: number | null }>(),
+      .maybeSingle<{ patrocinador_id: number | null; camisa: TipoCamisa | null; escudo: Escudo | null }>(),
     supabase.from("ligas").select("nome").eq("id", ligaId).maybeSingle<{ nome: string }>(),
     supabase.rpc("patrocinadores_da_liga", { p_liga: ligaId }),
     supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: Escudo | null }>(),
@@ -49,21 +49,21 @@ async function Conteudo({ params }: { params: PageProps<"/ligas/[id]/uniforme">[
         <h1 className="titulo">Seu uniforme na liga</h1>
         {atual ? (
           <p className="text-sm opacity-80">
-            Troque o patrocínio da camisa na liga <strong>{liga?.nome ?? ""}</strong> quando quiser. A camisa e o escudo
-            valem para todas as suas ligas.
+            Troque a camisa, o escudo e o patrocínio do seu time na liga <strong>{liga?.nome ?? ""}</strong> quando
+            quiser. Vale só para esta liga; nas outras o seu uniforme continua como está.
           </p>
         ) : (
           <p className="text-sm opacity-80">
             Bem-vindo à liga <strong>{liga?.nome ?? ""}</strong>! Antes de jogar, confira a camisa e o escudo do{" "}
-            <strong>{perfil.nome_time}</strong> e escolha o patrocínio que vai no peito da camisa nesta liga.
+            <strong>{perfil.nome_time}</strong> e escolha o patrocínio que vai no peito da camisa. O uniforme vale só para esta liga.
           </p>
         )}
       </div>
       <FormUniforme
         ligaId={ligaId}
         nomeTime={perfil.nome_time}
-        camisa={perfil.camisa}
-        escudo={meu?.escudo ?? null}
+        camisa={inscricao.camisa ?? perfil.camisa}
+        escudo={inscricao.escudo ?? meu?.escudo ?? null}
         patrocinadores={lista}
         atual={atual}
       />

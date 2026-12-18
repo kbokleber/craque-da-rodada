@@ -74,6 +74,12 @@ export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escu
         </label>
       </div>
 
+      {!primeiroAcesso && (
+        <p className="text-xs opacity-70">
+          Esta é a camisa e o escudo padrão, usados quando você entrar numa liga nova. Cada liga tem o seu uniforme: para
+          mudar numa liga, use <strong>Trocar</strong> em &quot;Uniforme em cada liga&quot;, logo abaixo.
+        </p>
+      )}
       <EditorUniforme camisa={camisa} setCamisa={setCamisa} escudo={escudo} setEscudo={setEscudo} nomeTime={nomeDoTime} />
 
       <button className="botao w-full" disabled={salvando}>

@@ -39,13 +39,14 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
       .in("status", ["fechada", "pontuada"])
       .order("numero", { ascending: false }),
   ]);
-  const idsLiga = (membros ?? []).map((m) => m.usuario_id as string);
-  const { data: escudos } = await supabase
-    .from("perfis")
-    .select("id, escudo")
-    .in("id", idsLiga)
-    .returns<{ id: string; escudo: TipoEscudo | null }[]>();
-  const escudoDe = new Map((escudos ?? []).map((e) => [e.id, e.escudo]));
+  // camisa e escudo de cada um nesta liga (a view já cai no do perfil quando a liga não tem)
+  const { data: uniformes } = await supabase
+    .from("ranking_liga")
+    .select("usuario_id, camisa, escudo")
+    .eq("liga_id", ligaSel.id)
+    .returns<{ usuario_id: string; camisa: TipoCamisa | null; escudo: TipoEscudo | null }[]>();
+  const uniformeDe = new Map((uniformes ?? []).map((u) => [u.usuario_id, u]));
+  const escudoDe = new Map((uniformes ?? []).map((u) => [u.usuario_id, u.escudo]));
   const link = (q: Record<string, string | number>) =>
     `/ranking?${new URLSearchParams(Object.entries({ liga: ligaSel.id, ...q }).map(([k, v]) => [k, String(v)]))}`;
 
@@ -71,7 +72,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/ranking">[
         dono: p?.nome ?? "",
         detalhe: e.formacao,
         valor: Number(e.pontos ?? 0),
-        camisa: p?.camisa ?? CAMISA_PADRAO,
+        camisa: uniformeDe.get(e.usuario_id)?.camisa ?? p?.camisa ?? CAMISA_PADRAO,
       };
     });
   } else {
