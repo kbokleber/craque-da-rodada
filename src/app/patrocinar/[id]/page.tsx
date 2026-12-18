@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Carregando } from "@/components/Carregando";
-import { Camisa } from "@/components/Camisa";
+import { CamisaPatrocinio } from "@/components/CamisaPatrocinio";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
@@ -68,7 +68,7 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
       </div>
       {p && (
         <div className="cartao flex justify-center">
-          <Camisa camisa={{ modelo: "listrada", cor1: "#111827", cor2: "#ffffff" }} patrocinio={{ nome: p.nome, logo: p.logo_url }} tamanho={120} />
+          <CamisaPatrocinio nome={p.nome} logo={p.logo_url} />
         </div>
       )}
 

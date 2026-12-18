@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { validarTamanhoLogo } from "@/components/CampoLogo";
-import { Camisa } from "@/components/Camisa";
+import { CamisaPatrocinio } from "@/components/CamisaPatrocinio";
 import { nomeTemporada, type CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
 import { pedirPatrocinio } from "./actions";
 
@@ -17,16 +17,7 @@ export function FormPatrocinio({ campeonatos }: { campeonatos: CampeonatoPatroci
   return (
     <form action={acao} className="space-y-4">
       <div className="cartao flex flex-wrap items-end justify-center gap-4">
-        <Camisa
-          camisa={{ modelo: "listrada", cor1: "#111827", cor2: "#ffffff" }}
-          patrocinio={logo ? { nome: empresa, logo } : null}
-          tamanho={120}
-        />
-        <Camisa
-          camisa={{ modelo: "lisa", cor1: "#16a34a", cor2: "#ffffff" }}
-          patrocinio={logo ? { nome: empresa, logo } : null}
-          tamanho={120}
-        />
+        <CamisaPatrocinio nome={empresa} logo={logo} />
         <p className="w-full text-center text-xs opacity-60">
           {logo ? "Assim a sua logo fica na camisa" : "Envie a logo para ver como fica na camisa"}
         </p>
