@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { FaixaPatrocinadores } from "@/components/FaixaPatrocinadores";
 import Link from "next/link";
 import { exigirMembro } from "@/lib/sessao";
 import { CAMISA_PADRAO, quemPontua, type Clube, type Jogador } from "@/lib/futebol";
@@ -29,7 +31,19 @@ export async function MercadoFechado() {
     .maybeSingle<{ numero: number; status: "fechada" | "pontuada" }>();
 
   const proxima = "Assim que o admin abrir a próxima rodada você consegue escalar.";
-  if (!rodada) return <div className="mt-6">{aviso(proxima)}</div>;
+  const faixa = (
+    <Suspense fallback={null}>
+      <FaixaPatrocinadores campeonatoId={camp} />
+    </Suspense>
+  );
+
+  if (!rodada)
+    return (
+      <div className="mt-6 space-y-4">
+        {aviso(proxima)}
+        {faixa}
+      </div>
+    );
   const pontuada = rodada.status === "pontuada";
 
   const [{ data: escalacao }, { data: clubes }, { data: scoutsData }] = await Promise.all([
@@ -64,6 +78,7 @@ export async function MercadoFechado() {
     return (
       <div className="space-y-4">
         {aviso(proxima)}
+        {faixa}
         <div>{titulo}</div>
         <p className="cartao text-center text-sm opacity-70">Você não escalou time nesta rodada.</p>
       </div>
@@ -108,6 +123,7 @@ export async function MercadoFechado() {
           ? `A rodada ${rodada.numero} já foi pontuada. ${proxima}`
           : "A rodada está em andamento. Seu time não pode mais ser alterado até a próxima rodada abrir.",
       )}
+      {faixa}
       {!pontuada && <AtualizarSozinho segundos={60} />}
       <div>
         {titulo}

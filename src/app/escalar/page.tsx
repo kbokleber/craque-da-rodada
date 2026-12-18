@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FaixaPatrocinadores } from "@/components/FaixaPatrocinadores";
 import { exigirMembro } from "@/lib/sessao";
 import { CAMISA_PADRAO, dataHora, type Clube, type Jogador, type Rodada } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
@@ -105,6 +106,11 @@ async function Conteudo() {
           </>
         )}
       </p>
+      <div className="mb-4">
+        <Suspense fallback={null}>
+          <FaixaPatrocinadores campeonatoId={camp} />
+        </Suspense>
+      </div>
       <Escalador
           clubes={clubes ?? []}
           jogadores={mercado}
