@@ -4,7 +4,7 @@ import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
+import { campeonatosPatrocinaveis, nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
 import { mercadoPagoAtivo } from "@/lib/mercadopago";
 import { confirmarPagamento, recusarPagamento, salvarPrecos } from "./actions";
 
@@ -30,7 +30,7 @@ const ROTULO: Record<Pagamento["status"], string> = {
 
 async function Conteudo() {
   const { supabase } = await exigirAdmin();
-  const [{ data: config }, { data: abertos, error }, { data: historico }] = await Promise.all([
+  const [{ data: config }, { data: abertos, error }, { data: historico }, campeonatos] = await Promise.all([
     supabase
       .from("configuracao")
       .select("chave_pix, pro_valor, patrocinio_valor")
@@ -51,10 +51,24 @@ async function Conteudo() {
       .order("resolvido_em", { ascending: false })
       .limit(20)
       .returns<Linha[]>(),
+    campeonatosPatrocinaveis(),
   ]);
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar as migrações de pagamentos (0036 e 0042) no Supabase.</p>;
   }
+  // mesmas regras das páginas /pro e /patrocinar
+  const automatico = mercadoPagoAtivo();
+  const pagamentoOk = automatico || !!config?.chave_pix;
+  const situacao = (preco: number, pagamento: boolean, temCampeonato: boolean, aberto: string) =>
+    preco <= 0 ? (
+      <span className="text-red-400">fechado (preço R$ 0)</span>
+    ) : !pagamento ? (
+      <span className="text-red-400">fechado (pagamento não configurado)</span>
+    ) : !temCampeonato ? (
+      <span className="text-red-400">fechado (nenhum campeonato ativo)</span>
+    ) : (
+      <span className="text-verde">{aberto}</span>
+    );
   const valor = (v: number | undefined) => Number(v ?? 0).toFixed(2).replace(".", ",");
   const quando = (d: string) =>
     new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -119,7 +133,7 @@ async function Conteudo() {
   return (
     <div className="space-y-4">
       <div className="cartao text-sm">
-        {mercadoPagoAtivo() ? (
+        {automatico ? (
           <>
             Pagamento automático pelo <strong>Mercado Pago</strong> ligado: o PIX é gerado na hora e, quando cai, o PRO é
             liberado por 1 mês, ou a logo entra nas ligas do campeonato escolhido, valendo todas as rodadas da temporada.
@@ -143,21 +157,25 @@ async function Conteudo() {
         </Link>
       </div>
 
-      <section>
-        <h2 className="mb-2 font-semibold">Para conferir ({abertos?.length ?? 0})</h2>
-        {abertos?.length ? (
-          <ul className="cartao divide-y divide-borda p-0">{abertos.map((p) => item(p, true))}</ul>
-        ) : (
-          <p className="cartao text-sm opacity-70">Nenhum pagamento esperando.</p>
-        )}
-      </section>
-
       <FormAcao acao={salvarPrecos} botao="Salvar preços" className="cartao space-y-3">
-        <p className="text-sm font-semibold">Preços e chave PIX</p>
-        <label className="block text-sm">
-          Chave PIX (aparece para quem vai pagar quando o Mercado Pago não está ligado)
-          <input name="chave_pix" defaultValue={config?.chave_pix ?? ""} className="campo mt-1" maxLength={140} />
-        </label>
+        <p className="font-semibold">Preços de venda</p>
+        <ul className="space-y-1 text-sm">
+          <li>PRO: {situacao(Number(config?.pro_valor ?? 0), pagamentoOk, true, "à venda em /pro")}</li>
+          <li>
+            Patrocínio:{" "}
+            {situacao(Number(config?.patrocinio_valor ?? 0), pagamentoOk, campeonatos.length > 0, "aberto em /patrocinar")}
+          </li>
+          <li>
+            Pagamento:{" "}
+            {automatico ? (
+              <span className="text-verde">automático pelo Mercado Pago</span>
+            ) : pagamentoOk ? (
+              <span className="text-amber-300">manual pela chave PIX (Mercado Pago não configurado)</span>
+            ) : (
+              <span className="text-red-400">não configurado (falta o MERCADOPAGO_ACCESS_TOKEN no servidor)</span>
+            )}
+          </li>
+        </ul>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm">
             PRO (R$ por mês)
@@ -168,8 +186,18 @@ async function Conteudo() {
             <input name="patrocinio_valor" defaultValue={valor(config?.patrocinio_valor)} inputMode="decimal" className="campo mt-1" />
           </label>
         </div>
-        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
+        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
       </FormAcao>
+
+      <section>
+        <h2 className="mb-2 font-semibold">Para conferir ({abertos?.length ?? 0})</h2>
+        {abertos?.length ? (
+          <ul className="cartao divide-y divide-borda p-0">{abertos.map((p) => item(p, true))}</ul>
+        ) : (
+          <p className="cartao text-sm opacity-70">Nenhum pagamento esperando.</p>
+        )}
+      </section>
+
 
       {!!historico?.length && (
         <section>
