@@ -24,3 +24,12 @@ test("assinatura com id de pedido (ORD...) em maiúsculas ou minúsculas", () =>
   assert.equal(assinaturaValida(`ts=1,v1=${baixo}`, "r1", "ORD01ABC", segredo), true);
   assert.equal(assinaturaValida(`ts=1,v1=${alto}`, "r1", "ORD01ABC", segredo), true);
 });
+
+test("preço do PRO por meses e pelo campeonato com desconto", async () => {
+  const { totalPro, totalProCampeonato } = await import("../src/lib/pagamentosUtil.ts");
+  assert.equal(totalPro(9.9, 3), 29.7);
+  assert.equal(totalPro(0.01, 12), 0.12);
+  assert.equal(totalProCampeonato(10, 8, 20), 64);
+  assert.equal(totalProCampeonato(10, 8, 0), 80);
+  assert.equal(totalProCampeonato(0.01, 1, 50), 0.01);
+});

@@ -4,7 +4,7 @@ import { exigirAdmin } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { campeonatosPatrocinaveis, nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
+import { campeonatosPatrocinaveis, nomeTemporada, reais, textoMeses, type Pagamento } from "@/lib/pagamentos";
 import { mercadoPagoAtivo } from "@/lib/mercadopago";
 import { confirmarPagamento, recusarPagamento, salvarPrecos } from "./actions";
 
@@ -33,9 +33,9 @@ async function Conteudo() {
   const [{ data: config }, { data: abertos, error }, { data: historico }, campeonatos] = await Promise.all([
     supabase
       .from("configuracao")
-      .select("chave_pix, pro_valor, patrocinio_valor")
+      .select("chave_pix, pro_valor, patrocinio_valor, pro_desconto_campeonato")
       .eq("id", 1)
-      .maybeSingle<{ chave_pix: string; pro_valor: number; patrocinio_valor: number }>(),
+      .maybeSingle<{ chave_pix: string; pro_valor: number; patrocinio_valor: number; pro_desconto_campeonato: number }>(),
     supabase
       .from("pagamentos")
       .select("*, patrocinadores(nome, logo_url), campeonatos(nome, virada_ano)")
@@ -82,7 +82,7 @@ async function Conteudo() {
     new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
   const periodo = (p: Linha) => {
-    if (p.tipo === "pro") return " por 1 mês";
+    if (p.tipo === "pro") return ` por ${textoMeses(p.meses ?? 1)}`;
     if (p.campeonatos && p.temporada) return ` · ${p.campeonatos.nome} ${nomeTemporada(p.temporada, p.campeonatos.virada_ano)}`;
     return p.dias ? ` por ${p.dias} dias` : "";
   };
@@ -124,7 +124,7 @@ async function Conteudo() {
             className="botao px-3 py-1.5 text-sm"
             confirmar={`Conferiu o PIX de ${reais(p.valor)}? ${
               p.tipo === "pro"
-                ? "O PRO será liberado por 1 mês."
+                ? `O PRO será liberado por ${textoMeses(p.meses ?? 1)}.`
                 : `A logo entra na lista de patrocinadores${periodo(p).replace(" · ", " do ")}.`
             }`}
           >
@@ -144,7 +144,7 @@ async function Conteudo() {
         {automatico ? (
           <>
             Pagamento automático pelo <strong>Mercado Pago</strong> ligado: o PIX é gerado na hora e, quando cai, o PRO é
-            liberado por 1 mês, ou a logo entra nas ligas do campeonato escolhido, valendo todas as rodadas da temporada.
+            liberado pelos meses escolhidos, ou a logo entra nas ligas do campeonato escolhido, valendo todas as rodadas da temporada.
             Aqui ficam só os pagamentos que ainda não caíram, para conferir se precisar.
           </>
         ) : (
@@ -193,8 +193,17 @@ async function Conteudo() {
             Patrocínio (R$ por campeonato)
             <input name="patrocinio_valor" defaultValue={valor(config?.patrocinio_valor)} inputMode="decimal" className="campo mt-1" />
           </label>
+          <label className="block text-sm">
+            Desconto do PRO pelo campeonato inteiro (%)
+            <input
+              name="pro_desconto_campeonato"
+              defaultValue={config?.pro_desconto_campeonato ?? 0}
+              inputMode="numeric"
+              className="campo mt-1"
+            />
+          </label>
         </div>
-        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
+        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O PRO pode ser pago por 1, 3, 6 ou 12 meses, ou pelo campeonato inteiro (os meses até a última rodada) com o desconto acima. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
       </FormAcao>
 
       {!!paraConferir.length && (
