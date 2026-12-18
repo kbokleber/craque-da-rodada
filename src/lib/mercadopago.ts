@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Pagamento } from "@/lib/pagamentos";
+import { textoMeses } from "@/lib/pagamentosUtil";
 
 export { assinaturaValida } from "@/lib/mercadopagoUtil";
 
@@ -44,11 +45,16 @@ async function chamar<T>(url: string, init: RequestInit = {}): Promise<T> {
   return (await r.json()) as T;
 }
 
+/** Texto da venda no Mercado Pago: "Assinatura PRO · 3 meses" ou "Patrocínio · Empresa". */
+function descricaoPadrao(p: Pagamento) {
+  return p.tipo === "pro" ? `Craque da Rodada · Assinatura PRO · ${textoMeses(p.meses ?? 1)}` : "Craque da Rodada · Patrocínio";
+}
+
 /**
  * Garante um PIX válido para o pedido: reaproveita o que ainda não venceu, senão gera outro no Mercado Pago.
  * Devolve o pedido atualizado.
  */
-export async function garantirPix(p: Pagamento): Promise<Pagamento> {
+export async function garantirPix(p: Pagamento, descricao = descricaoPadrao(p)): Promise<Pagamento> {
   if (p.status !== "aguardando" && p.status !== "informado") return p;
   if (p.mp_id && p.pix_copia_cola && p.pix_expira && new Date(p.pix_expira).getTime() > Date.now() + 60_000) return p;
 
@@ -77,6 +83,9 @@ export async function garantirPix(p: Pagamento): Promise<Pagamento> {
       processing_mode: "automatic",
       total_amount: valor,
       external_reference: p.id,
+      // aparece no detalhe da venda no Mercado Pago (o extrato só mostra "Venda com Pix")
+      description: descricao.slice(0, 250),
+      items: [{ title: descricao.slice(0, 250), unit_price: valor, quantity: 1 }],
       transactions: {
         payments: [
           { amount: valor, payment_method: { id: "pix", type: "bank_transfer" }, expiration_time: `PT${VALIDADE_MIN}M` },
