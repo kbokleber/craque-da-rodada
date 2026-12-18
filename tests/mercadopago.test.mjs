@@ -24,3 +24,23 @@ test("assinatura com id de pedido (ORD...) em maiúsculas ou minúsculas", () =>
   assert.equal(assinaturaValida(`ts=1,v1=${baixo}`, "r1", "ORD01ABC", segredo), true);
   assert.equal(assinaturaValida(`ts=1,v1=${alto}`, "r1", "ORD01ABC", segredo), true);
 });
+
+test("preço do PRO por meses e pelo campeonato com desconto", async () => {
+  const { totalPro, totalProCampeonato } = await import("../src/lib/pagamentosUtil.ts");
+  assert.equal(totalPro(9.9, 3), 29.7);
+  assert.equal(totalPro(0.01, 12), 0.12);
+  assert.equal(totalProCampeonato(10, 8, 20), 64);
+  assert.equal(totalProCampeonato(10, 8, 0), 80);
+  assert.equal(totalProCampeonato(0.01, 1, 50), 0.01);
+});
+
+test("meses de calendário até a última rodada", async () => {
+  const { mesesAte } = await import("../src/lib/pagamentosUtil.ts");
+  const d = (s) => new Date(s);
+  // 60 dias, mas 2 meses de calendário só chegam a 01/03: precisa de 3
+  assert.equal(mesesAte(d("2027-01-01T12:00:00Z"), d("2027-03-02T12:00:00Z")), 3);
+  assert.equal(mesesAte(d("2027-01-01T12:00:00Z"), d("2027-03-01T12:00:00Z")), 2);
+  assert.equal(mesesAte(d("2027-01-31T12:00:00Z"), d("2027-02-28T12:00:00Z")), 1);
+  assert.equal(mesesAte(d("2027-05-01T12:00:00Z"), d("2028-12-01T12:00:00Z")), 12);
+  assert.equal(mesesAte(d("2027-05-01T12:00:00Z"), d("2027-04-01T12:00:00Z")), null);
+});

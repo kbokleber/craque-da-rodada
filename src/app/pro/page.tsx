@@ -3,10 +3,19 @@ import { exigirCadastrado } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
-import { configPagamentos, reais, type Pagamento } from "@/lib/pagamentos";
+import {
+  configPagamentos,
+  mesesAteFimDoCampeonato,
+  reais,
+  textoMeses,
+  totalPro,
+  totalProCampeonato,
+  type Pagamento,
+} from "@/lib/pagamentos";
+import { EscolherMesesPro } from "./EscolherMesesPro";
 import { redirect } from "next/navigation";
 import { conferirPagamentoMP, garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
-import { gerarPixPro, informarPagamentoPro } from "./actions";
+import { informarPagamentoPro, trocarPlano } from "./actions";
 
 export default function PaginaPro() {
   return (
@@ -17,8 +26,9 @@ export default function PaginaPro() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil } = await exigirCadastrado();
+  const { supabase, perfil, camp, campeonato } = await exigirCadastrado();
   const automatico = mercadoPagoAtivo();
+  const mesesCampeonato = automatico ? await mesesAteFimDoCampeonato(camp) : null;
   const [config, { data: pendente }, { data: ultimoLido }] = await Promise.all([
     configPagamentos(),
     supabase
@@ -58,7 +68,8 @@ async function Conteudo() {
     new Date(ultimo.pix_expira).getTime() > agora &&
     // preço mudou no admin depois que o PIX foi gerado: mostra o preço novo (o botão gera outro PIX)
     !!config &&
-    Number(ultimo.valor) === Number(config.pro_valor)
+    (Number(ultimo.valor) === totalPro(config.pro_valor, ultimo.meses ?? 1) ||
+      Number(ultimo.valor) === totalProCampeonato(config.pro_valor, ultimo.meses ?? 1, config.pro_desconto_campeonato))
       ? ultimo
       : null;
   const acabouDePagar =
@@ -89,22 +100,33 @@ async function Conteudo() {
       {!aVenda ? (
         <p className="cartao text-sm">O PRO abre para contratação em breve. Volte mais tarde!</p>
       ) : automatico && pixAberto ? (
-        <PixMercadoPago
+        <>
+          <p className="text-sm opacity-80">
+            PRO por <strong>{textoMeses(pixAberto.meses ?? 1)}</strong>.{" "}
+            <BotaoAcao acao={trocarPlano} className="underline">
+              Trocar
+            </BotaoAcao>
+          </p>
+          <PixMercadoPago
           valor={reais(pixAberto.valor)}
           copiaCola={pixAberto.pix_copia_cola}
           qr={pixAberto.pix_qr}
           expira={pixAberto.pix_expira!}
-        />
+          />
+        </>
       ) : automatico ? (
-        <div className="cartao space-y-3 text-sm">
-          <p>
-            O PRO custa <strong>{reais(config.pro_valor)}</strong> por mês. Pague com PIX e ele é liberado na hora, por 1
-            mês.
-          </p>
-          <BotaoAcao acao={gerarPixPro} className="botao w-full">
-            Pagar com PIX
-          </BotaoAcao>
-        </div>
+        <EscolherMesesPro
+          precoMes={config.pro_valor}
+          campeonato={
+            mesesCampeonato && mesesCampeonato > 1
+              ? {
+                  nome: campeonato?.nome ?? "campeonato",
+                  meses: mesesCampeonato,
+                  desconto: config.pro_desconto_campeonato,
+                }
+              : null
+          }
+        />
       ) : pendente ? (
         <p className="cartao text-sm">
           ✅ Recebemos o seu aviso de pagamento. Assim que o admin conferir o PIX, o PRO é liberado.
