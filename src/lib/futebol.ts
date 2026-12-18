@@ -137,6 +137,9 @@ export type Patrocinador = {
   padrao: boolean;
   ativo: boolean;
   valido_ate: string | null;
+  /** patrocínio de campeonato: aparece só nas ligas dele, em todas as rodadas da temporada */
+  campeonato_id: number | null;
+  temporada: number | null;
 };
 
 export type FormatoEscudo = "classico" | "moderno" | "redondo" | "europeu";

@@ -1,5 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
+
+export { nomeTemporada, type CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
 
 export type Pagamento = {
   id: string;
@@ -11,6 +14,8 @@ export type Pagamento = {
   telefone: string;
   valor: number;
   dias: number | null;
+  campeonato_id: number | null;
+  temporada: number | null;
   status: "aguardando" | "informado" | "confirmado" | "recusado";
   criado_em: string;
   informado_em: string | null;
@@ -21,18 +26,23 @@ export type ConfigPagamentos = {
   chave_pix: string;
   pro_valor: number;
   patrocinio_valor: number;
-  patrocinio_dias: number;
 };
 
 /** Chave PIX e preços (lidos com a chave de serviço: a página de patrocínio é pública). */
 export async function configPagamentos(): Promise<ConfigPagamentos | null> {
   const { data, error } = await createAdminClient()
     .from("configuracao")
-    .select("chave_pix, pro_valor, patrocinio_valor, patrocinio_dias")
+    .select("chave_pix, pro_valor, patrocinio_valor")
     .eq("id", 1)
     .maybeSingle<ConfigPagamentos>();
   if (error || !data) return null;
   return { ...data, pro_valor: Number(data.pro_valor), patrocinio_valor: Number(data.patrocinio_valor) };
+}
+
+/** Campeonatos que dá para patrocinar, com a temporada que o patrocínio cobre (a atual ou, se acabou, a próxima). */
+export async function campeonatosPatrocinaveis(): Promise<CampeonatoPatrocinavel[]> {
+  const { data } = await createAdminClient().rpc("campeonatos_patrocinaveis");
+  return (data ?? []) as CampeonatoPatrocinavel[];
 }
 
 export function reais(v: number) {
