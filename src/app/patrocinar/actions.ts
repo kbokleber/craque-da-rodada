@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { configPagamentos } from "@/lib/pagamentos";
 import { prepararLogo } from "@/lib/logo";
+import { conferirPagamentoMP } from "@/lib/mercadopago";
 
 const BUCKET = "patrocinadores";
 // SVG não: a logo vem de qualquer pessoa (página pública)
@@ -102,4 +103,22 @@ export async function informarPixPatrocinio(id: string) {
     .eq("tipo", "patrocinio")
     .eq("status", "aguardando");
   redirect(`/patrocinar/${id}`);
+}
+
+/** "Já paguei" (PIX do Mercado Pago): confere na hora se o pagamento caiu. */
+export async function conferirPixPatrocinio(id: string) {
+  if (!UUID.test(id)) return null;
+  const { data } = await createAdminClient()
+    .from("pagamentos")
+    .select("mp_id, status")
+    .eq("id", id)
+    .eq("tipo", "patrocinio")
+    .maybeSingle<{ mp_id: string | null; status: string }>();
+  if (!data?.mp_id || data.status === "confirmado") return null;
+  try {
+    if (await conferirPagamentoMP(data.mp_id)) return null;
+  } catch {
+    return { ok: false, mensagem: "Não deu para conferir agora. Tente de novo em instantes." };
+  }
+  return { ok: false, mensagem: "Ainda não recebemos o PIX. Se já pagou, aguarde alguns segundos." };
 }

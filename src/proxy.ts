@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { temSenha } from "./lib/senha";
 
-const ROTAS_PUBLICAS = ["/login", "/auth", "/convite", "/api/sincronizar", "/patrocinar"];
+const ROTAS_PUBLICAS = ["/login", "/auth", "/convite", "/api/sincronizar", "/api/mercadopago", "/patrocinar"];
 
 async function proxyInterno(request: NextRequest) {
   let response = NextResponse.next({ request });

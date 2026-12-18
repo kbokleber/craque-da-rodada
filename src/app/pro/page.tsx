@@ -2,8 +2,10 @@ import { Suspense } from "react";
 import { exigirCadastrado } from "@/lib/sessao";
 import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
-import { configPagamentos, reais } from "@/lib/pagamentos";
-import { informarPagamentoPro } from "./actions";
+import { PixMercadoPago } from "@/components/PixMercadoPago";
+import { configPagamentos, reais, type Pagamento } from "@/lib/pagamentos";
+import { mercadoPagoAtivo } from "@/lib/mercadopago";
+import { conferirPixPro, gerarPixPro, informarPagamentoPro } from "./actions";
 
 export default function PaginaPro() {
   return (
@@ -15,7 +17,8 @@ export default function PaginaPro() {
 
 async function Conteudo() {
   const { supabase, perfil } = await exigirCadastrado();
-  const [config, { data: pendente }] = await Promise.all([
+  const automatico = mercadoPagoAtivo();
+  const [config, { data: pendente }, { data: ultimo }] = await Promise.all([
     configPagamentos(),
     supabase
       .from("pagamentos")
@@ -25,9 +28,32 @@ async function Conteudo() {
       .eq("status", "informado")
       .limit(1)
       .maybeSingle(),
+    // último pedido pelo Mercado Pago: PIX em aberto ou recém-confirmado
+    supabase
+      .from("pagamentos")
+      .select("*")
+      .eq("usuario_id", perfil.id)
+      .eq("tipo", "pro")
+      .not("mp_id", "is", null)
+      .order("criado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle<Pagamento>(),
   ]);
+  const agora = new Date().getTime();
+  const pixAberto =
+    automatico &&
+    ultimo?.status === "aguardando" &&
+    !!ultimo.pix_copia_cola &&
+    !!ultimo.pix_expira &&
+    new Date(ultimo.pix_expira).getTime() > agora
+      ? ultimo
+      : null;
+  const acabouDePagar =
+    ultimo?.status === "confirmado" &&
+    !!ultimo.resolvido_em &&
+    agora - new Date(ultimo.resolvido_em).getTime() < 10 * 60_000;
   const dia = (d: string) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-  const aVenda = !!config && config.pro_valor > 0 && !!config.chave_pix;
+  const aVenda = !!config && config.pro_valor > 0 && (automatico || !!config.chave_pix);
 
   return (
     <div className="space-y-4">
@@ -41,12 +67,32 @@ async function Conteudo() {
         </ul>
       </div>
 
+      {acabouDePagar && <p className="cartao text-sm text-verde">🎉 Pagamento confirmado! Seu PRO já está liberado.</p>}
+
       {perfil.pro && perfil.pro_ate && (
         <p className="cartao text-sm text-sky-400">Seu PRO está ativo até {dia(perfil.pro_ate)}. Pode renovar abaixo.</p>
       )}
 
       {!aVenda ? (
         <p className="cartao text-sm">O PRO ainda não está à venda. Fale com o admin.</p>
+      ) : automatico && pixAberto ? (
+        <PixMercadoPago
+          valor={reais(pixAberto.valor)}
+          copiaCola={pixAberto.pix_copia_cola!}
+          qr={pixAberto.pix_qr}
+          expira={pixAberto.pix_expira!}
+          conferir={conferirPixPro}
+        />
+      ) : automatico ? (
+        <div className="cartao space-y-3 text-sm">
+          <p>
+            O PRO custa <strong>{reais(config.pro_valor)}</strong> por mês. Pague com PIX e ele é liberado na hora, por 1
+            mês.
+          </p>
+          <BotaoAcao acao={gerarPixPro} className="botao w-full">
+            Pagar com PIX
+          </BotaoAcao>
+        </div>
       ) : pendente ? (
         <p className="cartao text-sm">
           ✅ Recebemos o seu aviso de pagamento. Assim que o admin conferir o PIX, o PRO é liberado.

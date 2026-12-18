@@ -4,8 +4,10 @@ import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { PixMercadoPago } from "@/components/PixMercadoPago";
 import { configPagamentos, reais, type Pagamento } from "@/lib/pagamentos";
-import { informarPixPatrocinio } from "../actions";
+import { garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
+import { conferirPixPatrocinio, informarPixPatrocinio } from "../actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,6 +34,16 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
     configPagamentos(),
   ]);
   if (!pedido) notFound();
+
+  // pagamento automático: gera (ou reaproveita) o PIX do pedido no Mercado Pago
+  let pix: Pagamento | null = null;
+  if (mercadoPagoAtivo() && pedido.status === "aguardando") {
+    try {
+      pix = await garantirPix(pedido);
+    } catch (e) {
+      console.error("PIX do patrocínio", e);
+    }
+  }
   const p = pedido.patrocinadores;
   const dia = (d: string) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
@@ -44,7 +56,16 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
         </div>
       )}
 
-      {pedido.status === "aguardando" && (
+      {pix?.pix_copia_cola && pix.pix_expira && (
+        <PixMercadoPago
+          valor={reais(pix.valor)}
+          copiaCola={pix.pix_copia_cola}
+          qr={pix.pix_qr}
+          expira={pix.pix_expira}
+          conferir={conferirPixPatrocinio.bind(null, pedido.id)}
+        />
+      )}
+      {pedido.status === "aguardando" && !pix?.pix_copia_cola && config?.chave_pix && (
         <div className="cartao space-y-3 text-sm">
           <p>
             Faça um PIX de <strong>{reais(pedido.valor)}</strong> para a chave abaixo e depois toque em{" "}

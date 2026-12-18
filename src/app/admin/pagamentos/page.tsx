@@ -5,6 +5,7 @@ import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { reais, type Pagamento } from "@/lib/pagamentos";
+import { mercadoPagoAtivo } from "@/lib/mercadopago";
 import { confirmarPagamento, recusarPagamento, salvarPrecos } from "./actions";
 
 export default function AdminPagamentos() {
@@ -72,7 +73,9 @@ async function Conteudo() {
           </div>
           <div className="text-xs opacity-70">
             {reais(p.valor)}
-            {p.tipo === "patrocinio" && p.dias ? ` por ${p.dias} dias` : " por 1 mês"} · {ROTULO[p.status]}
+            {p.tipo === "patrocinio" && p.dias ? ` por ${p.dias} dias` : " por 1 mês"} ·{" "}
+            {p.mp_id && p.status === "aguardando" ? "PIX automático gerado, ainda não pago" : ROTULO[p.status]}
+            {p.mp_id && p.status === "confirmado" ? " pelo Mercado Pago" : ""}
             {p.informado_em ? ` em ${quando(p.informado_em)}` : ` · pedido em ${quando(p.criado_em)}`}
           </div>
           {p.tipo === "patrocinio" && (
@@ -105,8 +108,18 @@ async function Conteudo() {
   return (
     <div className="space-y-4">
       <div className="cartao text-sm">
-        A pessoa paga o PIX e toca em <strong>Já paguei</strong>. Confira no banco e confirme aqui: o PRO é liberado por 1
-        mês, ou a logo do patrocinador entra na lista de escolha. Página para as empresas:{" "}
+        {mercadoPagoAtivo() ? (
+          <>
+            Pagamento automático pelo <strong>Mercado Pago</strong> ligado: o PIX é gerado na hora e, quando cai, o PRO ou a
+            logo é liberado sozinho. Aqui ficam só os pagamentos que ainda não caíram, para conferir se precisar.
+          </>
+        ) : (
+          <>
+            A pessoa paga o PIX e toca em <strong>Já paguei</strong>. Confira no banco e confirme aqui: o PRO é liberado por
+            1 mês, ou a logo do patrocinador entra na lista de escolha. Para confirmar sozinho, cadastre o Access Token do
+            Mercado Pago no servidor (MERCADOPAGO_ACCESS_TOKEN).
+          </>
+        )} Página para as empresas:{" "}
         <Link href="/patrocinar" className="underline">
           /patrocinar
         </Link>
@@ -128,7 +141,7 @@ async function Conteudo() {
       <FormAcao acao={salvarPrecos} botao="Salvar preços" className="cartao space-y-3">
         <p className="text-sm font-semibold">Preços e chave PIX</p>
         <label className="block text-sm">
-          Chave PIX (aparece para quem vai pagar)
+          Chave PIX (aparece para quem vai pagar quando o Mercado Pago não está ligado)
           <input name="chave_pix" defaultValue={config?.chave_pix ?? ""} className="campo mt-1" maxLength={140} />
         </label>
         <div className="grid grid-cols-3 gap-2">

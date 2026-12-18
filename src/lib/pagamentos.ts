@@ -15,6 +15,11 @@ export type Pagamento = {
   criado_em: string;
   informado_em: string | null;
   resolvido_em: string | null;
+  // PIX gerado no Mercado Pago (pagamento automático)
+  mp_id: string | null;
+  pix_copia_cola: string | null;
+  pix_qr: string | null;
+  pix_expira: string | null;
 };
 
 export type ConfigPagamentos = {
