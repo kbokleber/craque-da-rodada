@@ -79,7 +79,7 @@ async function Conteudo() {
       )}
 
       {!aVenda ? (
-        <p className="cartao text-sm">O PRO ainda não está à venda. Fale com o admin.</p>
+        <p className="cartao text-sm">O PRO abre para contratação em breve. Volte mais tarde!</p>
       ) : automatico && pixAberto ? (
         <PixMercadoPago
           valor={reais(pixAberto.valor)}

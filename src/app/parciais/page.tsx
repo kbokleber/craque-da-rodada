@@ -37,7 +37,9 @@ async function Conteudo() {
             <li>A valorização do seu time em tempo real durante a rodada.</li>
             <li>As parciais ao vivo lado a lado com até 20 amigos.</li>
           </ul>
-          <p className="opacity-70">Fale com o admin da liga para liberar.</p>
+          <Link href="/pro" className="botao block w-full text-center">
+            Contratar o PRO
+          </Link>
         </section>
       </div>
     );

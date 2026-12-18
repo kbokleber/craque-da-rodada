@@ -143,17 +143,21 @@ async function Conteudo() {
         </Link>
       </div>
 
-      <section>
-        <h2 className="mb-2 font-semibold">Para conferir ({abertos?.length ?? 0})</h2>
-        {abertos?.length ? (
-          <ul className="cartao divide-y divide-borda p-0">{abertos.map((p) => item(p, true))}</ul>
-        ) : (
-          <p className="cartao text-sm opacity-70">Nenhum pagamento esperando.</p>
-        )}
-      </section>
-
       <FormAcao acao={salvarPrecos} botao="Salvar preços" className="cartao space-y-3">
-        <p className="text-sm font-semibold">Preços e chave PIX</p>
+        <p className="font-semibold">Preços de venda</p>
+        <ul className="space-y-1 text-sm">
+          <li>
+            PRO: {Number(config?.pro_valor ?? 0) > 0 ? <span className="text-verde">à venda em /pro</span> : <span className="text-red-400">fechado (preço R$ 0)</span>}
+          </li>
+          <li>
+            Patrocínio:{" "}
+            {Number(config?.patrocinio_valor ?? 0) > 0 ? <span className="text-verde">aberto em /patrocinar</span> : <span className="text-red-400">fechado (preço R$ 0)</span>}
+          </li>
+          <li>
+            Pagamento:{" "}
+            {mercadoPagoAtivo() ? <span className="text-verde">automático pelo Mercado Pago</span> : <span className="text-amber-300">manual pela chave PIX (Mercado Pago não configurado)</span>}
+          </li>
+        </ul>
         <label className="block text-sm">
           Chave PIX (aparece para quem vai pagar quando o Mercado Pago não está ligado)
           <input name="chave_pix" defaultValue={config?.chave_pix ?? ""} className="campo mt-1" maxLength={140} />
@@ -168,8 +172,18 @@ async function Conteudo() {
             <input name="patrocinio_valor" defaultValue={valor(config?.patrocinio_valor)} inputMode="decimal" className="campo mt-1" />
           </label>
         </div>
-        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
+        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
       </FormAcao>
+
+      <section>
+        <h2 className="mb-2 font-semibold">Para conferir ({abertos?.length ?? 0})</h2>
+        {abertos?.length ? (
+          <ul className="cartao divide-y divide-borda p-0">{abertos.map((p) => item(p, true))}</ul>
+        ) : (
+          <p className="cartao text-sm opacity-70">Nenhum pagamento esperando.</p>
+        )}
+      </section>
+
 
       {!!historico?.length && (
         <section>

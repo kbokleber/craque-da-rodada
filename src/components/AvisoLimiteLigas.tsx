@@ -11,9 +11,10 @@ export function AvisoLimiteLigas({ acao, jaCriou = false }: { acao: "criar" | "e
         Sem o PRO você participa de <strong>1 liga</strong>, e você já {jaCriou ? "criou a sua" : "está em uma"}.{" "}
         {acao === "criar" ? "Por isso não dá para criar outra liga." : "Por isso não dá para entrar nesta liga."}
       </p>
-      <p className="text-sky-400">
-        ⭐ Vire PRO para criar e participar de quantas ligas quiser. Fale com o admin para liberar o seu PRO.
-      </p>
+      <p className="text-sky-400">⭐ Vire PRO para criar e participar de quantas ligas quiser.</p>
+      <Link href="/pro" className="botao block w-full text-center">
+        Contratar o PRO
+      </Link>
       <Link href="/ligas" className="botao-sec block w-full text-center">
         Ver minhas ligas
       </Link>
