@@ -4,7 +4,7 @@ import { exigirMembro } from "@/lib/sessao";
 import { NOME_STATUS, partidasDaRodada } from "@/lib/dados";
 import { ListaJogos } from "@/components/ListaJogos";
 import { Contagem } from "@/components/Contagem";
-import { dataHora, escudoPadrao, moeda, pontos, type Escudo as TipoEscudo } from "@/lib/futebol";
+import { dataHora, escudoPadrao, moeda, pontos, type Camisa as TipoCamisa, type Escudo as TipoEscudo } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
 import { Escudo } from "@/components/Escudo";
@@ -45,18 +45,23 @@ async function Painel() {
           .limit(5)
       : Promise.resolve({ data: [] }),
     supabase.from("perfis").select("escudo").eq("id", perfil.id).maybeSingle<{ escudo: TipoEscudo | null }>(),
-    // patrocínio da camisa na liga mostrada aqui
+    // uniforme e patrocínio da camisa na liga mostrada aqui
     liga
       ? supabase
           .from("liga_membros")
-          .select("patrocinadores(nome, logo_url, link)")
+          .select("camisa, escudo, patrocinadores(nome, logo_url, link)")
           .eq("liga_id", liga.id)
           .eq("usuario_id", perfil.id)
-          .maybeSingle<{ patrocinadores: { nome: string; logo_url: string; link: string } | null }>()
+          .maybeSingle<{
+            camisa: TipoCamisa | null;
+            escudo: TipoEscudo | null;
+            patrocinadores: { nome: string; logo_url: string; link: string } | null;
+          }>()
       : Promise.resolve({ data: null }),
   ]);
 
-  const escudo = meuEscudo?.escudo ?? escudoPadrao(perfil.camisa, perfil.nome_time);
+  const camisa = inscricao?.camisa ?? perfil.camisa;
+  const escudo = inscricao?.escudo ?? meuEscudo?.escudo ?? escudoPadrao(camisa, perfil.nome_time);
   const patrocinador = inscricao?.patrocinadores ?? null;
 
   return (
@@ -64,7 +69,7 @@ async function Painel() {
       <header className="flex items-center gap-3">
         <Escudo escudo={escudo} tamanho={60} />
         <Camisa
-          camisa={perfil.camisa}
+          camisa={camisa}
           escudo={escudo}
           patrocinio={patrocinador ? { nome: patrocinador.nome, logo: patrocinador.logo_url } : null}
           tamanho={72}
