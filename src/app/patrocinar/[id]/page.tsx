@@ -5,7 +5,7 @@ import { Camisa } from "@/components/Camisa";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
-import { configPagamentos, reais, type Pagamento } from "@/lib/pagamentos";
+import { configPagamentos, nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
 import { garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
 import { conferirPixPatrocinio, informarPixPatrocinio } from "../actions";
 
@@ -27,10 +27,15 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
   const [{ data: pedido }, config] = await Promise.all([
     db
       .from("pagamentos")
-      .select("*, patrocinadores(nome, logo_url, valido_ate)")
+      .select("*, patrocinadores(nome, logo_url, valido_ate), campeonatos(nome, virada_ano)")
       .eq("id", id)
       .eq("tipo", "patrocinio")
-      .maybeSingle<Pagamento & { patrocinadores: { nome: string; logo_url: string; valido_ate: string | null } | null }>(),
+      .maybeSingle<
+        Pagamento & {
+          patrocinadores: { nome: string; logo_url: string; valido_ate: string | null } | null;
+          campeonatos: { nome: string; virada_ano: boolean } | null;
+        }
+      >(),
     configPagamentos(),
   ]);
   if (!pedido) notFound();
@@ -45,11 +50,18 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
     }
   }
   const p = pedido.patrocinadores;
+  const campeonato =
+    pedido.campeonatos && pedido.temporada
+      ? `${pedido.campeonatos.nome} ${nomeTemporada(pedido.temporada, pedido.campeonatos.virada_ano)}`
+      : null;
   const dia = (d: string) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
   return (
     <div className="space-y-4">
-      <h1 className="titulo">Patrocínio {p?.nome ? `· ${p.nome}` : ""}</h1>
+      <div>
+        <h1 className="titulo">Patrocínio {p?.nome ? `· ${p.nome}` : ""}</h1>
+        {campeonato && <p className="text-sm opacity-70">{campeonato}, todas as rodadas</p>}
+      </div>
       {p && (
         <div className="cartao flex justify-center">
           <Camisa camisa={{ modelo: "listrada", cor1: "#111827", cor2: "#ffffff" }} patrocinio={{ nome: p.nome, logo: p.logo_url }} tamanho={120} />
@@ -87,7 +99,8 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
       {pedido.status === "confirmado" && (
         <p className="cartao text-sm text-verde">
           🎉 Pagamento confirmado! A logo da {p?.nome} já está disponível para os times
-          {p?.valido_ate ? ` até ${dia(p.valido_ate)}` : ""}. Obrigado pelo apoio!
+          {campeonato ? ` nas ligas do ${campeonato}, até a última rodada` : p?.valido_ate ? ` até ${dia(p.valido_ate)}` : ""}.
+          Obrigado pelo apoio!
         </p>
       )}
       {pedido.status === "recusado" && (
