@@ -10,11 +10,18 @@ alter table pagamentos add column if not exists campeonato_id int references cam
 alter table pagamentos add column if not exists temporada int;
 
 -- Temporada que um patrocínio comprado agora cobre: a atual, ou a próxima se a atual já terminou.
+-- Terminou = tem rodadas e nenhuma ainda por jogar: nenhuma aberta ou fechada, e nenhuma planejada sem prazo
+-- ou com prazo no futuro. (Rodadas antigas de um campeonato que entrou no meio ficam planejadas com prazo
+-- vencido para sempre; elas não seguram a temporada.)
 create or replace function temporada_do_patrocinio(p_campeonato int) returns int
 language sql stable security definer set search_path = public as $$
   select c.temporada + case
            when exists (select 1 from rodadas r where r.campeonato_id = c.id)
-            and not exists (select 1 from rodadas r where r.campeonato_id = c.id and r.status <> 'pontuada')
+            and not exists (
+              select 1 from rodadas r
+              where r.campeonato_id = c.id
+                and (r.status in ('aberta', 'fechada')
+                     or (r.status = 'planejada' and (r.fecha_em is null or r.fecha_em > now()))))
            then 1 else 0 end
   from campeonatos c where c.id = p_campeonato;
 $$;

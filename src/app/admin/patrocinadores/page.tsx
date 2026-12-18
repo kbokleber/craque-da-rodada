@@ -19,7 +19,7 @@ export default function AdminPatrocinadores() {
 
 async function Conteudo() {
   const { supabase } = await exigirAdmin();
-  const [{ data: patrocinadores, error }, { data: ligas }, { data: usos }, { data: campeonatosRpc }] = await Promise.all([
+  const [{ data: patrocinadores, error }, { data: ligas }, { data: usos }, { data: campeonatosRpc }, { data: todosCampeonatos }] = await Promise.all([
     supabase
       .from("patrocinadores")
       .select("*")
@@ -33,6 +33,10 @@ async function Conteudo() {
       .not("patrocinador_id", "is", null)
       .returns<{ patrocinador_id: number; liga_id: number; perfis: { nome: string; nome_time: string } | null }[]>(),
     supabase.rpc("campeonatos_patrocinaveis"),
+    supabase
+      .from("campeonatos")
+      .select("id, nome, virada_ano")
+      .returns<{ id: number; nome: string; virada_ano: boolean }[]>(),
   ]);
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar a migração 0035_patrocinios.sql no Supabase.</p>;
@@ -48,17 +52,25 @@ async function Conteudo() {
     times.set(u.patrocinador_id, porLiga);
   }
   const campeonatos = (campeonatosRpc ?? []) as CampeonatoPatrocinavel[];
-  const campeonato = new Map(campeonatos.map((c) => [c.id, c]));
+  // todos (até os desativados), para mostrar o nome de patrocínios antigos
+  const campeonato = new Map((todosCampeonatos ?? []).map((c) => [c.id, c]));
   const periodo = (p: Patrocinador) => {
     if (!p.campeonato_id) return "Todos os campeonatos";
     const c = campeonato.get(p.campeonato_id);
     return `${c?.nome ?? "Campeonato"} ${p.temporada ? nomeTemporada(p.temporada, !!c?.virada_ano) : ""}`.trim();
   };
-  const seletorCampeonato = (atual: number | null) => (
+  const seletorCampeonato = (atual: number | null, temporada: number | null = null) => (
     <label className="block text-sm">
       Campeonato (vale todas as rodadas da temporada)
       <select name="campeonato" className="campo mt-1" defaultValue={atual ?? ""}>
         <option value="">Todos os campeonatos, sem prazo</option>
+        {/* o campeonato atual continua na lista mesmo se não estiver mais à venda, para não ser trocado sem querer */}
+        {atual && !campeonatos.some((c) => c.id === atual) && (
+          <option value={atual}>
+            {campeonato.get(atual)?.nome ?? "Campeonato"}{" "}
+            {temporada ? nomeTemporada(temporada, !!campeonato.get(atual)?.virada_ano) : ""}
+          </option>
+        )}
         {campeonatos.map((c) => (
           <option key={c.id} value={c.id}>
             {c.nome} {nomeTemporada(c.temporada, c.virada_ano)}
@@ -167,7 +179,7 @@ async function Conteudo() {
                 Site ou Instagram
                 <input name="link" defaultValue={p.link} className="campo mt-1" />
               </label>
-              {!p.padrao && seletorCampeonato(p.campeonato_id)}
+              {!p.padrao && seletorCampeonato(p.campeonato_id, p.temporada)}
               {!p.padrao && (
                 <label className="block">
                   Onde aparece
