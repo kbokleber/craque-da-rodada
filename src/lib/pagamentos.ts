@@ -1,9 +1,10 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
+import { mesesAte } from "@/lib/pagamentosUtil";
 
 export { nomeTemporada, type CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
-export { MESES_PRO, reais, textoMeses, totalPro, totalProCampeonato } from "@/lib/pagamentosUtil";
+export { MESES_PRO, mesesAte, reais, textoMeses, totalPro, totalProCampeonato } from "@/lib/pagamentosUtil";
 
 export type Pagamento = {
   id: string;
@@ -76,7 +77,5 @@ export async function mesesAteFimDoCampeonato(campeonatoId: number): Promise<num
     .limit(1)
     .maybeSingle<{ fecha_em: string }>();
   if (!data) return null;
-  const dias = (new Date(data.fecha_em).getTime() - Date.now()) / 86_400_000;
-  if (dias <= 0) return null;
-  return Math.min(12, Math.max(1, Math.ceil(dias / 30)));
+  return mesesAte(new Date(), new Date(data.fecha_em));
 }
