@@ -62,6 +62,20 @@ async function enviarLogo(logo: File): Promise<{ url: string; caminho: string } 
   return { url: db.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl, caminho };
 }
 
+/** Campeonato e temporada do patrocínio (vazio = todos os campeonatos, sem prazo). Mantém a temporada se o campeonato não mudou. */
+async function lerCampeonato(
+  supabase: Awaited<ReturnType<typeof exigirAdmin>>["supabase"],
+  v: FormDataEntryValue | null,
+  atual?: { campeonato_id: number | null; temporada: number | null },
+): Promise<{ campeonato_id: number | null; temporada: number | null } | string> {
+  const id = Number(v) || null;
+  if (!id) return { campeonato_id: null, temporada: null };
+  if (atual?.campeonato_id === id && atual.temporada) return { campeonato_id: id, temporada: atual.temporada };
+  const { data, error } = await supabase.rpc("temporada_do_patrocinio", { p_campeonato: id });
+  if (error || typeof data !== "number") return "Campeonato não encontrado.";
+  return { campeonato_id: id, temporada: data };
+}
+
 /** Caminho no nosso Storage (logos antigas fora dele, como a da KBO em /public, não são apagadas). */
 function caminhoNoStorage(url: string | undefined) {
   return url?.split(`/${BUCKET}/`)[1];
@@ -81,12 +95,14 @@ export async function editarPatrocinador(_: Resultado, form: FormData): Promise<
 
   const { data: atual } = await supabase
     .from("patrocinadores")
-    .select("logo_url, padrao")
+    .select("logo_url, padrao, campeonato_id, temporada")
     .eq("id", id)
-    .maybeSingle<{ logo_url: string; padrao: boolean }>();
+    .maybeSingle<{ logo_url: string; padrao: boolean; campeonato_id: number | null; temporada: number | null }>();
   if (!atual) return erro("Patrocinador não encontrado.");
+  const camp = atual.padrao ? { campeonato_id: null, temporada: null } : await lerCampeonato(supabase, form.get("campeonato"), atual);
+  if (typeof camp === "string") return erro(camp);
 
-  const mudancas: Record<string, unknown> = { nome, link, liga_id: atual.padrao ? null : ligaId };
+  const mudancas: Record<string, unknown> = { nome, link, liga_id: atual.padrao ? null : ligaId, ...camp };
   let novoCaminho: string | null = null;
   if (logo instanceof File && logo.size > 0) {
     const enviada = await enviarLogo(logo);
@@ -117,12 +133,14 @@ export async function criarPatrocinador(_: Resultado, form: FormData): Promise<R
   if (!nome) return erro("Digite o nome do patrocinador.");
   if (link === null) return erro("Confira o site (ex.: www.empresa.com.br).");
   if (!(logo instanceof File) || logo.size === 0) return erro("Envie a logo.");
+  const camp = await lerCampeonato(supabase, form.get("campeonato"));
+  if (typeof camp === "string") return erro(camp);
   const enviada = await enviarLogo(logo);
   if (typeof enviada === "string") return erro(enviada);
   const { url: logo_url, caminho } = enviada;
   const db = createAdminClient();
 
-  const { error } = await supabase.from("patrocinadores").insert({ nome, link, logo_url, liga_id: ligaId });
+  const { error } = await supabase.from("patrocinadores").insert({ nome, link, logo_url, liga_id: ligaId, ...camp });
   if (error) {
     await db.storage.from(BUCKET).remove([caminho]);
     return erro(error.message);

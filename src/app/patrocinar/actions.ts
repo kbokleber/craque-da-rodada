@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { configPagamentos } from "@/lib/pagamentos";
+import { campeonatosPatrocinaveis, configPagamentos } from "@/lib/pagamentos";
 import { prepararLogo } from "@/lib/logo";
 
 const BUCKET = "patrocinadores";
@@ -37,7 +37,9 @@ export async function pedirPatrocinio(_: string | null, form: FormData): Promise
   const telefone = String(form.get("telefone") ?? "").replace(/[^\d+() -]/g, "").trim().slice(0, 30);
   const link = limparLink(form.get("link"));
   const logo = form.get("logo");
+  const campeonato = (await campeonatosPatrocinaveis()).find((c) => c.id === Number(form.get("campeonato")));
 
+  if (!campeonato) return "Escolha o campeonato.";
   if (!empresa) return "Digite o nome da empresa.";
   if (!nome) return "Digite seu nome.";
   if (!EMAIL.test(email)) return "Confira o e-mail.";
@@ -83,7 +85,8 @@ export async function pedirPatrocinio(_: string | null, form: FormData): Promise
       email,
       telefone,
       valor: config.patrocinio_valor,
-      dias: config.patrocinio_dias,
+      campeonato_id: campeonato.id,
+      temporada: campeonato.temporada,
     })
     .select("id")
     .single<{ id: string }>();

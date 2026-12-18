@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Carregando } from "@/components/Carregando";
-import { configPagamentos, reais } from "@/lib/pagamentos";
+import { campeonatosPatrocinaveis, configPagamentos, reais } from "@/lib/pagamentos";
 import { FormPatrocinio } from "./FormPatrocinio";
 
 /** Página pública: empresas da região colocam a logo na camisa dos times. */
@@ -16,8 +16,8 @@ export default function SejaPatrocinador() {
 async function Conteudo() {
   // preço e chave PIX mudam no admin: lê a cada acesso
   await connection();
-  const config = await configPagamentos();
-  const aberto = !!config && config.patrocinio_valor > 0 && !!config.chave_pix;
+  const [config, campeonatos] = await Promise.all([configPagamentos(), campeonatosPatrocinaveis()]);
+  const aberto = !!config && config.patrocinio_valor > 0 && !!config.chave_pix && campeonatos.length > 0;
 
   return (
     <div className="space-y-4">
@@ -32,14 +32,15 @@ async function Conteudo() {
         <>
           <div className="cartao text-sm">
             <p>
-              <strong>{reais(config.patrocinio_valor)}</strong> por {config.patrocinio_dias} dias, pago por PIX.
+              <strong>{reais(config.patrocinio_valor)}</strong> por campeonato, pago por PIX. A logo fica disponível em todas as
+              rodadas da temporada, do começo ao fim do campeonato.
             </p>
             <p className="mt-1 opacity-70">
               Preencha os dados e envie a logo. Depois você faz o PIX e avisa por aqui; assim que conferirmos o pagamento a
               logo entra na lista de patrocinadores.
             </p>
           </div>
-          <FormPatrocinio />
+          <FormPatrocinio campeonatos={campeonatos} />
         </>
       ) : (
         <p className="cartao text-sm">Os patrocínios abrem em breve. Volte mais tarde!</p>

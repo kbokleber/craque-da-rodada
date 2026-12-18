@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { exigirAdmin } from "@/lib/sessao";
 import type { Patrocinador } from "@/lib/futebol";
+import { nomeTemporada, type CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
 import { Carregando } from "@/components/Carregando";
 import { FormAcao } from "@/components/FormAcao";
 import { BotaoAcao } from "@/components/BotaoAcao";
@@ -18,7 +19,7 @@ export default function AdminPatrocinadores() {
 
 async function Conteudo() {
   const { supabase } = await exigirAdmin();
-  const [{ data: patrocinadores, error }, { data: ligas }, { data: usos }] = await Promise.all([
+  const [{ data: patrocinadores, error }, { data: ligas }, { data: usos }, { data: campeonatosRpc }] = await Promise.all([
     supabase
       .from("patrocinadores")
       .select("*")
@@ -31,6 +32,7 @@ async function Conteudo() {
       .select("patrocinador_id, liga_id, perfis(nome, nome_time)")
       .not("patrocinador_id", "is", null)
       .returns<{ patrocinador_id: number; liga_id: number; perfis: { nome: string; nome_time: string } | null }[]>(),
+    supabase.rpc("campeonatos_patrocinaveis"),
   ]);
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar a migração 0035_patrocinios.sql no Supabase.</p>;
@@ -45,6 +47,26 @@ async function Conteudo() {
     porLiga.set(u.liga_id, lista);
     times.set(u.patrocinador_id, porLiga);
   }
+  const campeonatos = (campeonatosRpc ?? []) as CampeonatoPatrocinavel[];
+  const campeonato = new Map(campeonatos.map((c) => [c.id, c]));
+  const periodo = (p: Patrocinador) => {
+    if (!p.campeonato_id) return "Todos os campeonatos";
+    const c = campeonato.get(p.campeonato_id);
+    return `${c?.nome ?? "Campeonato"} ${p.temporada ? nomeTemporada(p.temporada, !!c?.virada_ano) : ""}`.trim();
+  };
+  const seletorCampeonato = (atual: number | null) => (
+    <label className="block text-sm">
+      Campeonato (vale todas as rodadas da temporada)
+      <select name="campeonato" className="campo mt-1" defaultValue={atual ?? ""}>
+        <option value="">Todos os campeonatos, sem prazo</option>
+        {campeonatos.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.nome} {nomeTemporada(c.temporada, c.virada_ano)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   const total = (id: number) => [...(times.get(id)?.values() ?? [])].reduce((n, l) => n + l.length, 0);
 
   return (
@@ -73,6 +95,7 @@ async function Conteudo() {
                 {p.padrao && <span className="ml-2 rounded bg-destaque px-1.5 text-xs text-black">padrão</span>}
               </div>
               <div className="text-xs opacity-70">
+                {!p.padrao && <>{periodo(p)} · </>}
                 {p.liga_id ? `Só na liga ${nomeLiga.get(p.liga_id) ?? p.liga_id}` : "Todas as ligas"} ·{" "}
                 {total(p.id)} {total(p.id) === 1 ? "time" : "times"}
                 {p.link && (
@@ -144,6 +167,7 @@ async function Conteudo() {
                 Site ou Instagram
                 <input name="link" defaultValue={p.link} className="campo mt-1" />
               </label>
+              {!p.padrao && seletorCampeonato(p.campeonato_id)}
               {!p.padrao && (
                 <label className="block">
                   Onde aparece
@@ -177,6 +201,7 @@ async function Conteudo() {
           Site ou Instagram (opcional)
           <input name="link" className="campo mt-1" placeholder="www.empresa.com.br" />
         </label>
+        {seletorCampeonato(null)}
         <label className="block text-sm">
           Onde aparece
           <select name="liga" className="campo mt-1" defaultValue="">
