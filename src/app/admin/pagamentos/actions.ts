@@ -19,7 +19,7 @@ export async function salvarPrecos(_: Resultado, form: FormData): Promise<Result
     return { ok: false, mensagem: "Confira os valores." };
   }
   if (!(desconto >= 0 && desconto <= 90)) {
-    return { ok: false, mensagem: "O desconto do campeonato vai de 0 a 90%." };
+    return { ok: false, mensagem: "O desconto de 12 meses vai de 0 a 90%." };
   }
   const { error } = await supabase
     .from("configuracao")

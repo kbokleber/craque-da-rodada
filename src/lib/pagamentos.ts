@@ -1,10 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
-import { mesesAte } from "@/lib/pagamentosUtil";
 
 export { nomeTemporada, type CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
-export { MESES_PRO, mesesAte, reais, textoMeses, totalPro, totalProCampeonato } from "@/lib/pagamentosUtil";
+export { MESES_COM_DESCONTO, MESES_PRO, precoPlano, reais, textoMeses, totalPro } from "@/lib/pagamentosUtil";
 
 export type Pagamento = {
   id: string;
@@ -35,7 +34,7 @@ export type ConfigPagamentos = {
   chave_pix: string;
   pro_valor: number;
   patrocinio_valor: number;
-  /** desconto (%) do PRO pelo campeonato inteiro */
+  /** desconto (%) do plano de 12 meses do PRO */
   pro_desconto_campeonato: number;
 };
 
@@ -59,23 +58,4 @@ export async function configPagamentos(): Promise<ConfigPagamentos | null> {
 export async function campeonatosPatrocinaveis(): Promise<CampeonatoPatrocinavel[]> {
   const { data } = await createAdminClient().rpc("campeonatos_patrocinaveis");
   return (data ?? []) as CampeonatoPatrocinavel[];
-}
-
-
-
-/**
- * Quantos meses faltam até a última rodada do campeonato (arredonda para cima, de 1 a 12).
- * null se não há rodada com data marcada no futuro.
- */
-export async function mesesAteFimDoCampeonato(campeonatoId: number): Promise<number | null> {
-  const { data } = await createAdminClient()
-    .from("rodadas")
-    .select("fecha_em")
-    .eq("campeonato_id", campeonatoId)
-    .not("fecha_em", "is", null)
-    .order("fecha_em", { ascending: false })
-    .limit(1)
-    .maybeSingle<{ fecha_em: string }>();
-  if (!data) return null;
-  return mesesAte(new Date(), new Date(data.fecha_em));
 }
