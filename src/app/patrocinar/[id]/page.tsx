@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
@@ -6,8 +6,8 @@ import { BotaoAcao } from "@/components/BotaoAcao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
 import { configPagamentos, nomeTemporada, reais, type Pagamento } from "@/lib/pagamentos";
-import { garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
-import { conferirPixPatrocinio, informarPixPatrocinio } from "../actions";
+import { conferirPagamentoMP, garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
+import { informarPixPatrocinio } from "../actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,6 +43,10 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
   // pagamento automático: gera (ou reaproveita) o PIX do pedido no Mercado Pago
   let pix: Pagamento | null = null;
   if (mercadoPagoAtivo() && pedido.status === "aguardando") {
+    // PIX em aberto: confere no Mercado Pago a cada releitura (a página relê sozinha), além do aviso do webhook
+    if (pedido.mp_id && pedido.pix_copia_cola && (await conferirPagamentoMP(pedido.mp_id).catch(() => false))) {
+      redirect(`/patrocinar/${pedido.id}`);
+    }
     try {
       pix = await garantirPix(pedido);
     } catch (e) {
@@ -74,7 +78,6 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
           copiaCola={pix.pix_copia_cola}
           qr={pix.pix_qr}
           expira={pix.pix_expira}
-          conferir={conferirPixPatrocinio.bind(null, pedido.id)}
         />
       )}
       {pedido.status === "aguardando" && !pix?.mp_id && config?.chave_pix && (

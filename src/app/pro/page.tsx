@@ -4,8 +4,9 @@ import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
 import { configPagamentos, reais, type Pagamento } from "@/lib/pagamentos";
-import { garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
-import { conferirPixPro, gerarPixPro, informarPagamentoPro } from "./actions";
+import { redirect } from "next/navigation";
+import { conferirPagamentoMP, garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
+import { gerarPixPro, informarPagamentoPro } from "./actions";
 
 export default function PaginaPro() {
   return (
@@ -39,6 +40,10 @@ async function Conteudo() {
       .limit(1)
       .maybeSingle<Pagamento>(),
   ]);
+  // PIX em aberto: confere no Mercado Pago a cada releitura (a página relê sozinha), além do aviso do webhook
+  if (automatico && ultimoLido?.status === "aguardando" && ultimoLido.mp_id && ultimoLido.pix_copia_cola) {
+    if (await conferirPagamentoMP(ultimoLido.mp_id).catch(() => false)) redirect("/pro");
+  }
   const agora = new Date().getTime();
   // o Mercado Pago ainda estava gerando o PIX quando o pedido foi criado: busca o QR code agora
   const ultimo =
@@ -86,7 +91,6 @@ async function Conteudo() {
           copiaCola={pixAberto.pix_copia_cola}
           qr={pixAberto.pix_qr}
           expira={pixAberto.pix_expira!}
-          conferir={conferirPixPro}
         />
       ) : automatico ? (
         <div className="cartao space-y-3 text-sm">

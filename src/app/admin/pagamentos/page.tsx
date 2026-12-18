@@ -56,6 +56,14 @@ async function Conteudo() {
   if (error) {
     return <p className="cartao text-sm text-red-400">Falta rodar as migrações de pagamentos (0036 e 0042) no Supabase.</p>;
   }
+  // PIX do Mercado Pago ainda não pago: é automático, o admin não precisa conferir
+  // (os vencidos sem pagamento somem da lista)
+  const agora = new Date().getTime();
+  const esperando = (abertos ?? []).filter(
+    (p) => p.mp_id && p.status === "aguardando" && !!p.pix_expira && new Date(p.pix_expira).getTime() > agora,
+  );
+  // pedidos do PIX manual (chave PIX), de antes do Mercado Pago
+  const paraConferir = (abertos ?? []).filter((p) => !(p.mp_id && p.status === "aguardando"));
   // mesmas regras das páginas /pro e /patrocinar
   const automatico = mercadoPagoAtivo();
   const pagamentoOk = automatico || !!config?.chave_pix;
@@ -189,12 +197,23 @@ async function Conteudo() {
         <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
       </FormAcao>
 
+      {!!paraConferir.length && (
+        <section>
+          <h2 className="mb-2 font-semibold">Para conferir ({paraConferir.length})</h2>
+          <ul className="cartao divide-y divide-borda p-0">{paraConferir.map((p) => item(p, true))}</ul>
+        </section>
+      )}
+
       <section>
-        <h2 className="mb-2 font-semibold">Para conferir ({abertos?.length ?? 0})</h2>
-        {abertos?.length ? (
-          <ul className="cartao divide-y divide-borda p-0">{abertos.map((p) => item(p, true))}</ul>
+        <h2 className="mb-1 font-semibold">PIX gerados, esperando pagamento ({esperando.length})</h2>
+        <p className="mb-2 text-xs opacity-60">
+          Não precisa fazer nada: quando o PIX cai, o Mercado Pago avisa e o PRO ou a logo é liberado sozinho. PIX não pago
+          vence em 1 hora.
+        </p>
+        {esperando.length ? (
+          <ul className="cartao divide-y divide-borda p-0">{esperando.map((p) => item(p, false))}</ul>
         ) : (
-          <p className="cartao text-sm opacity-70">Nenhum pagamento esperando.</p>
+          <p className="cartao text-sm opacity-70">Nenhum PIX em aberto.</p>
         )}
       </section>
 
