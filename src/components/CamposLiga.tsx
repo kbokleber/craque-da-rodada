@@ -28,8 +28,17 @@ export function CamposLiga({ liga, campeonatos }: { liga?: Liga; campeonatos?: {
         <input name="taxa_inscricao" inputMode="decimal" defaultValue={String(liga?.taxa_inscricao ?? 0)} className="campo mt-1" />
       </label>
       <label className="block text-sm">
-        Chave Pix
-        <input name="chave_pix" defaultValue={liga?.chave_pix} className="campo mt-1" />
+        Sua chave Pix (para receber a inscrição)
+        <input
+          name="chave_pix"
+          defaultValue={liga?.chave_pix}
+          className="campo mt-1"
+          placeholder="CPF, celular, e-mail ou chave aleatória"
+        />
+        <span className="mt-1 block text-xs opacity-70">
+          O app monta o QR code com o valor da inscrição. O dinheiro cai direto na sua conta e você dá baixa em
+          Pagamentos da liga.
+        </span>
       </label>
       <label className="block text-sm">
         Instruções para quem ainda não pagou

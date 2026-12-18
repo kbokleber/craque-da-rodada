@@ -63,11 +63,21 @@ async function Conteudo() {
                   </div>
                   {pendente && <span className="text-xs text-red-400">Aguardando pagamento</span>}
                 </Link>
+                {pendente && (
+                  <Link href="/inscricao" className="botao mb-2 w-full px-3 py-1.5 text-sm">
+                    💸 Pagar inscrição com Pix
+                  </Link>
+                )}
                 {(l!.dono_id === perfil.id || perfil.is_admin) && (
                   <div className="flex gap-2 pb-1">
                     <Link href={`/ligas/${l!.id}`} className="botao-sec flex-1 px-3 py-1.5 text-sm">
                       ⚙️ Gerenciar
                     </Link>
+                    {Number(l!.taxa_inscricao) > 0 && (
+                      <Link href={`/ligas/${l!.id}/pagamentos`} className="botao-sec flex-1 px-3 py-1.5 text-sm">
+                        💰 Pagamentos
+                      </Link>
+                    )}
                     <BotaoExcluirLiga ligaId={l!.id} nome={l!.nome} className="botao-sec flex-1 px-3 py-1.5 text-sm text-red-400" />
                   </div>
                 )}

@@ -29,6 +29,7 @@ function dadosLiga(form: FormData) {
 
 const atualizar = (ligaId: number) => {
   revalidatePath(`/ligas/${ligaId}`);
+  revalidatePath(`/ligas/${ligaId}/pagamentos`);
   revalidatePath("/ligas");
   revalidatePath("/admin/ligas");
 };
