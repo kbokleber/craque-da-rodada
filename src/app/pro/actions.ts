@@ -7,9 +7,7 @@ import { exigirCadastrado } from "@/lib/sessao";
 import {
   MESES_PRO,
   configPagamentos,
-  mesesAteFimDoCampeonato,
-  totalPro,
-  totalProCampeonato,
+  precoPlano,
   type Pagamento,
 } from "@/lib/pagamentos";
 import { conferirPagamentoMP, garantirPix, mercadoPagoAtivo } from "@/lib/mercadopago";
@@ -37,28 +35,18 @@ async function pedidoAberto(usuarioId: string) {
   return data;
 }
 
-/** "Pagar com PIX": gera (ou renova) o PIX do PRO no Mercado Pago, por 1, 3, 6 ou 12 meses. */
-export async function gerarPixPro(plano: number | "campeonato") {
-  if (plano !== "campeonato" && !(MESES_PRO as readonly number[]).includes(plano)) {
+/** "Pagar com PIX": gera (ou renova) o PIX do PRO no Mercado Pago, por 1, 3, 6 ou 12 meses (12 com desconto). */
+export async function gerarPixPro(meses: number) {
+  if (!(MESES_PRO as readonly number[]).includes(meses)) {
     return { ok: false, mensagem: "Escolha por quantos meses." };
   }
   if (!mercadoPagoAtivo()) return { ok: false, mensagem: "O pagamento automático ainda não está ligado." };
-  const { perfil, camp } = await exigirCadastrado();
+  const { perfil } = await exigirCadastrado();
   const config = await configPagamentos();
   if (!config || config.pro_valor <= 0) return { ok: false, mensagem: "O PRO ainda não está à venda." };
 
-  // campeonato inteiro: os meses até a última rodada, com o desconto do admin
-  let meses: number;
-  let total: number;
-  if (plano === "campeonato") {
-    const restantes = await mesesAteFimDoCampeonato(camp);
-    if (!restantes) return { ok: false, mensagem: "O campeonato não tem rodadas marcadas pela frente." };
-    meses = restantes;
-    total = totalProCampeonato(config.pro_valor, meses, config.pro_desconto_campeonato);
-  } else {
-    meses = plano;
-    total = totalPro(config.pro_valor, meses);
-  }
+  // 12 meses com o desconto do admin
+  const total = precoPlano(config.pro_valor, meses, config.pro_desconto_campeonato);
 
   const db = createAdminClient();
   let pedido = await pedidoAberto(perfil.id);

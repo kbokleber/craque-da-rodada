@@ -5,11 +5,9 @@ import { BotaoAcao } from "@/components/BotaoAcao";
 import { PixMercadoPago } from "@/components/PixMercadoPago";
 import {
   configPagamentos,
-  mesesAteFimDoCampeonato,
   reais,
   textoMeses,
-  totalPro,
-  totalProCampeonato,
+  precoPlano,
   type Pagamento,
 } from "@/lib/pagamentos";
 import { EscolherMesesPro } from "./EscolherMesesPro";
@@ -26,9 +24,8 @@ export default function PaginaPro() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil, camp, campeonato } = await exigirCadastrado();
+  const { supabase, perfil } = await exigirCadastrado();
   const automatico = mercadoPagoAtivo();
-  const mesesCampeonato = automatico ? await mesesAteFimDoCampeonato(camp) : null;
   const [config, { data: pendente }, { data: ultimoLido }] = await Promise.all([
     configPagamentos(),
     supabase
@@ -68,8 +65,7 @@ async function Conteudo() {
     new Date(ultimo.pix_expira).getTime() > agora &&
     // preço mudou no admin depois que o PIX foi gerado: mostra o preço novo (o botão gera outro PIX)
     !!config &&
-    (Number(ultimo.valor) === totalPro(config.pro_valor, ultimo.meses ?? 1) ||
-      Number(ultimo.valor) === totalProCampeonato(config.pro_valor, ultimo.meses ?? 1, config.pro_desconto_campeonato))
+    Number(ultimo.valor) === precoPlano(config.pro_valor, ultimo.meses ?? 1, config.pro_desconto_campeonato)
       ? ultimo
       : null;
   const acabouDePagar =
@@ -115,18 +111,7 @@ async function Conteudo() {
           />
         </>
       ) : automatico ? (
-        <EscolherMesesPro
-          precoMes={config.pro_valor}
-          campeonato={
-            mesesCampeonato
-              ? {
-                  nome: campeonato?.nome ?? "campeonato",
-                  meses: mesesCampeonato,
-                  desconto: config.pro_desconto_campeonato,
-                }
-              : null
-          }
-        />
+        <EscolherMesesPro precoMes={config.pro_valor} desconto12={config.pro_desconto_campeonato} />
       ) : pendente ? (
         <p className="cartao text-sm">
           ✅ Recebemos o seu aviso de pagamento. Assim que o admin conferir o PIX, o PRO é liberado.

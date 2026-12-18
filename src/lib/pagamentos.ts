@@ -1,10 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
-import { mesesAte } from "@/lib/pagamentosUtil";
 
 export { nomeTemporada, type CampeonatoPatrocinavel } from "@/lib/campeonatoPatrocinio";
-export { MESES_PRO, mesesAte, reais, textoMeses, totalPro, totalProCampeonato } from "@/lib/pagamentosUtil";
+export { MESES_COM_DESCONTO, MESES_PRO, precoPlano, reais, textoMeses, totalPro } from "@/lib/pagamentosUtil";
 
 export type Pagamento = {
   id: string;
@@ -35,7 +34,7 @@ export type ConfigPagamentos = {
   chave_pix: string;
   pro_valor: number;
   patrocinio_valor: number;
-  /** desconto (%) do PRO pelo campeonato inteiro */
+  /** desconto (%) do plano de 12 meses do PRO */
   pro_desconto_campeonato: number;
 };
 
@@ -59,34 +58,4 @@ export async function configPagamentos(): Promise<ConfigPagamentos | null> {
 export async function campeonatosPatrocinaveis(): Promise<CampeonatoPatrocinavel[]> {
   const { data } = await createAdminClient().rpc("campeonatos_patrocinaveis");
   return (data ?? []) as CampeonatoPatrocinavel[];
-}
-
-
-
-/**
- * Quantos meses (de calendário, 1 a 12) faltam até a última rodada do campeonato.
- * Usa a data da última rodada; sem datas no calendário, estima 1 rodada por semana pelas rodadas que faltam.
- * null se não falta nenhuma rodada.
- */
-export async function mesesAteFimDoCampeonato(campeonatoId: number): Promise<number | null> {
-  const db = createAdminClient();
-  const [{ data: ultima }, { count: faltam }] = await Promise.all([
-    db
-      .from("rodadas")
-      .select("fecha_em")
-      .eq("campeonato_id", campeonatoId)
-      .not("fecha_em", "is", null)
-      .order("fecha_em", { ascending: false })
-      .limit(1)
-      .maybeSingle<{ fecha_em: string }>(),
-    db
-      .from("rodadas")
-      .select("id", { count: "exact", head: true })
-      .eq("campeonato_id", campeonatoId)
-      .in("status", ["planejada", "aberta", "fechada"]),
-  ]);
-  const agora = new Date();
-  if (ultima && new Date(ultima.fecha_em).getTime() > agora.getTime()) return mesesAte(agora, new Date(ultima.fecha_em));
-  if (!faltam) return null;
-  return mesesAte(agora, new Date(agora.getTime() + faltam * 7 * 86_400_000));
 }

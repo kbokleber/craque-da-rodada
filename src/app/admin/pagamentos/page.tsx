@@ -194,7 +194,7 @@ async function Conteudo() {
             <input name="patrocinio_valor" defaultValue={valor(config?.patrocinio_valor)} inputMode="decimal" className="campo mt-1" />
           </label>
           <label className="block text-sm">
-            Desconto do PRO pelo campeonato inteiro (%)
+            Desconto do PRO de 12 meses (%)
             <input
               name="pro_desconto_campeonato"
               defaultValue={config?.pro_desconto_campeonato ?? 0}
@@ -203,7 +203,7 @@ async function Conteudo() {
             />
           </label>
         </div>
-        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O PRO pode ser pago por 1, 3, 6 ou 12 meses, ou pelo campeonato inteiro (os meses até a última rodada) com o desconto acima. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
+        <p className="text-xs opacity-60">Com preço 0 a venda fica fechada e a página mostra que abre em breve. O PRO pode ser pago por 1, 3 ou 6 meses (preço cheio) ou 12 meses com o desconto acima. O patrocínio vale a temporada inteira do campeonato escolhido.</p>
       </FormAcao>
 
       {!!paraConferir.length && (
