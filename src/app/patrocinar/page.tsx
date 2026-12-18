@@ -30,6 +30,12 @@ async function Conteudo() {
           Coloque a logo da sua empresa no peito da camisa dos times do <strong>Craque da Rodada</strong>, o fantasy de
           futebol da turma. Quem monta o time escolhe o patrocinador, e a sua marca aparece para todo mundo da liga.
         </p>
+        <p className="mt-2 text-sm opacity-80">
+          O patrocínio é por campeonato e temporada: patrocinando o Brasileirão 2027, por exemplo, a sua logo aparece
+          nas ligas do Brasileirão em todas as rodadas de 2027, mas não na Premier League. Para aparecer em outro
+          campeonato, é só patrocinar ele também. Quando a temporada acaba o patrocínio termina: para seguir em 2028, é
+          preciso patrocinar de novo.
+        </p>
       </div>
       {aberto ? (
         <>
