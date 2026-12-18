@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { exigirGerenciarLiga } from "@/lib/sessao";
@@ -8,7 +9,7 @@ import { BotaoAcao } from "@/components/BotaoAcao";
 import { CamposLiga } from "@/components/CamposLiga";
 import { LinkConvite } from "@/components/LinkConvite";
 import { NomeTime } from "@/components/NomeTime";
-import { gerarNovoConvite, marcarPagamento, removerDaLiga, salvarLiga } from "./actions";
+import { gerarNovoConvite, removerDaLiga, salvarLiga } from "./actions";
 import { BotaoExcluirLiga } from "@/components/BotaoExcluirLiga";
 import { ConvidarConhecidos, type Conhecido } from "./ConvidarConhecidos";
 
@@ -73,7 +74,7 @@ async function Conteudo({
       <section className="cartao">
         <h2 className="mb-1 font-bold">Link de convite</h2>
         <p className="mb-3 text-xs opacity-70">
-          Mande para quem você quer na liga{cobra ? " (a pessoa fica aguardando você conferir o Pix)" : ""}. Quem já
+          Mande para quem você quer na liga{cobra ? " (a pessoa paga pelo QR code do seu Pix e fica bloqueada até você dar baixa em Pagamentos)" : ""}. Quem já
           tem conta abre o link e entra com um toque; quem é novo cria a conta e já cai nesta liga. A liga não aparece
           em busca nenhuma: só entra quem tem o link.
         </p>
@@ -101,6 +102,15 @@ async function Conteudo({
         />
       </section>
 
+      {cobra && (
+        <Link href={`/ligas/${id}/pagamentos`} className="botao w-full">
+          💰 Pagamentos da liga
+          {membros.some((m) => !m.inscricao_paga && m.usuario_id !== perfil.id)
+            ? ` (${membros.filter((m) => !m.inscricao_paga && m.usuario_id !== perfil.id).length} aguardando)`
+            : ""}
+        </Link>
+      )}
+
       <section className="cartao">
         <h2 className="mb-2 font-bold">Participantes ({membros.length})</h2>
         <ul className="divide-y divide-borda">
@@ -119,15 +129,6 @@ async function Conteudo({
               </div>
               {m.usuario_id !== perfil.id && (
                 <div className="flex flex-wrap gap-2">
-                  {cobra && (
-                    <BotaoAcao
-                      acao={marcarPagamento.bind(null, id, m.usuario_id, !m.inscricao_paga)}
-                      className={m.inscricao_paga ? "botao-sec px-3 py-1.5 text-sm" : "botao px-3 py-1.5 text-sm"}
-                      confirmar={m.inscricao_paga ? "Desfazer o pagamento nesta liga?" : undefined}
-                    >
-                      {m.inscricao_paga ? "Desfazer pagamento" : "Confirmar pagamento e liberar"}
-                    </BotaoAcao>
-                  )}
                   <BotaoAcao
                     acao={removerDaLiga.bind(null, id, m.usuario_id)}
                     confirmar="Tirar esta pessoa da liga? O time dela continua nas outras ligas do mesmo campeonato."

@@ -6,6 +6,7 @@ import { FormLogin } from "@/app/login/FormLogin";
 import { limparCodigo } from "@/lib/convite";
 import { buscarLigaDoConvite, cobraInscricao, situacaoNaLiga, type LigaDoConvite } from "@/lib/conviteServidor";
 import { AvisoLimiteLigas } from "@/components/AvisoLimiteLigas";
+import { PixLiga } from "@/components/PixLiga";
 import { abrirCampeonato, entrarNaLiga } from "./actions";
 
 /** Link de convite compartilhado no grupo: /convite/<codigo> */
@@ -57,7 +58,7 @@ async function Conteudo({
         <h1 className="text-2xl font-extrabold">{liga.nome}</h1>
         {liga.campeonatos && <p className="text-sm text-destaque">{liga.campeonatos.nome}</p>}
         <p className="mt-1 text-xs opacity-70">
-          {cobra ? `Inscrição: ${valor(liga.taxa_inscricao)} (o admin confere o Pix)` : "Inscrição grátis"}
+          {cobra ? `Inscrição: ${valor(liga.taxa_inscricao)} (pago por Pix ao dono da liga)` : "Inscrição grátis"}
         </p>
       </div>
 
@@ -86,19 +87,17 @@ async function Conteudo({
             <p className={acabouDeEntrar ? "text-verde" : "text-sm"}>
               {acabouDeEntrar ? "✓ Você entrou na liga!" : "Você já está nesta liga."}
             </p>
-            {cobra && !situacao.paga && (
-              <div className="space-y-2 text-sm">
-                <p>
-                  Falta a inscrição de <strong className="text-destaque">{valor(liga.taxa_inscricao)}</strong>. Faça o
-                  Pix e aguarde o admin conferir.
-                </p>
-                {liga.chave_pix && (
-                  <p className="select-all break-all rounded-xl bg-black/30 p-3 font-mono">{liga.chave_pix}</p>
-                )}
-                {liga.instrucoes_pagamento && (
-                  <p className="whitespace-pre-line opacity-80">{liga.instrucoes_pagamento}</p>
-                )}
-              </div>
+            {cobra && !situacao.paga && usuario && (
+              <PixLiga
+                liga={{
+                  id: liga.id,
+                  nome: liga.nome,
+                  taxa_inscricao: liga.taxa_inscricao ?? 0,
+                  chave_pix: liga.chave_pix ?? "",
+                  instrucoes_pagamento: liga.instrucoes_pagamento ?? "",
+                }}
+                usuarioId={usuario}
+              />
             )}
             <form action={abrirCampeonato.bind(null, liga.campeonato_id)}>
               <button className="botao w-full">Abrir o app</button>
