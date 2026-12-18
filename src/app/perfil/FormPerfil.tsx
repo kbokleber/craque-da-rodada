@@ -34,7 +34,9 @@ export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escu
         <Camisa camisa={camisa} escudo={escudo} patrocinio={patrocinio} tamanho={88} />
         <div className="min-w-0">
           <div className="text-lg font-bold">{nomeDoTime || "Seu time"}</div>
-          <div className="text-xs opacity-70">É assim que os outros vão ver você</div>
+          <div className="text-xs opacity-70">
+            {primeiroAcesso ? "É assim que os outros vão ver você" : "Uniforme padrão, usado nas ligas novas"}
+          </div>
         </div>
       </div>
 
@@ -77,7 +79,7 @@ export function FormPerfil({ nome, nomeTime, clubeCoracao, camisa: inicial, escu
       {!primeiroAcesso && (
         <p className="text-xs opacity-70">
           Esta é a camisa e o escudo padrão, usados quando você entrar numa liga nova. Cada liga tem o seu uniforme: para
-          mudar numa liga, use <strong>Trocar</strong> em &quot;Uniforme em cada liga&quot;, logo abaixo.
+          mudar numa liga, use <strong>Trocar</strong> em &quot;Seu uniforme&quot;, logo acima.
         </p>
       )}
       <EditorUniforme camisa={camisa} setCamisa={setCamisa} escudo={escudo} setEscudo={setEscudo} nomeTime={nomeDoTime} />
