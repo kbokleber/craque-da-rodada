@@ -48,7 +48,15 @@ async function Conteudo({ params }: { params: PageProps<"/patrocinar/[id]">["par
       redirect(`/patrocinar/${pedido.id}`);
     }
     try {
-      pix = await garantirPix(pedido);
+      const empresa = pedido.patrocinadores?.nome;
+      const camp =
+        pedido.campeonatos && pedido.temporada
+          ? `${pedido.campeonatos.nome} ${nomeTemporada(pedido.temporada, pedido.campeonatos.virada_ano)}`
+          : null;
+      pix = await garantirPix(
+        pedido,
+        ["Craque da Rodada · Patrocínio", empresa, camp].filter(Boolean).join(" · "),
+      );
     } catch (e) {
       console.error("PIX do patrocínio", e);
     }
