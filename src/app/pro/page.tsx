@@ -118,7 +118,7 @@ async function Conteudo() {
         <EscolherMesesPro
           precoMes={config.pro_valor}
           campeonato={
-            mesesCampeonato && mesesCampeonato > 1
+            mesesCampeonato
               ? {
                   nome: campeonato?.nome ?? "campeonato",
                   meses: mesesCampeonato,

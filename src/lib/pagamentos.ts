@@ -64,18 +64,29 @@ export async function campeonatosPatrocinaveis(): Promise<CampeonatoPatrocinavel
 
 
 /**
- * Quantos meses faltam até a última rodada do campeonato (arredonda para cima, de 1 a 12).
- * null se não há rodada com data marcada no futuro.
+ * Quantos meses (de calendário, 1 a 12) faltam até a última rodada do campeonato.
+ * Usa a data da última rodada; sem datas no calendário, estima 1 rodada por semana pelas rodadas que faltam.
+ * null se não falta nenhuma rodada.
  */
 export async function mesesAteFimDoCampeonato(campeonatoId: number): Promise<number | null> {
-  const { data } = await createAdminClient()
-    .from("rodadas")
-    .select("fecha_em")
-    .eq("campeonato_id", campeonatoId)
-    .not("fecha_em", "is", null)
-    .order("fecha_em", { ascending: false })
-    .limit(1)
-    .maybeSingle<{ fecha_em: string }>();
-  if (!data) return null;
-  return mesesAte(new Date(), new Date(data.fecha_em));
+  const db = createAdminClient();
+  const [{ data: ultima }, { count: faltam }] = await Promise.all([
+    db
+      .from("rodadas")
+      .select("fecha_em")
+      .eq("campeonato_id", campeonatoId)
+      .not("fecha_em", "is", null)
+      .order("fecha_em", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ fecha_em: string }>(),
+    db
+      .from("rodadas")
+      .select("id", { count: "exact", head: true })
+      .eq("campeonato_id", campeonatoId)
+      .in("status", ["planejada", "aberta", "fechada"]),
+  ]);
+  const agora = new Date();
+  if (ultima && new Date(ultima.fecha_em).getTime() > agora.getTime()) return mesesAte(agora, new Date(ultima.fecha_em));
+  if (!faltam) return null;
+  return mesesAte(agora, new Date(agora.getTime() + faltam * 7 * 86_400_000));
 }
