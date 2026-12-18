@@ -16,7 +16,7 @@ export default function PerfilPage() {
 }
 
 async function Conteudo() {
-  const { supabase, perfil } = await exigirMembro();
+  const { supabase, perfil, ligas, campeonato } = await exigirMembro();
   const [{ data: clubes }, { data: meu }] = await Promise.all([
     supabase
       .from("clubes")
@@ -56,6 +56,15 @@ async function Conteudo() {
           </p>
         )}
       </div>
+      <PatrociniosPorLiga
+        supabase={supabase}
+        usuarioId={perfil.id}
+        camisaPadrao={perfil.camisa}
+        escudoDoPerfil={meu?.escudo ?? null}
+        nomeTime={perfil.nome_time}
+        ligaIds={ligas.map((l) => l.id)}
+        titulo={`Seu uniforme${campeonato ? ` no ${campeonato.nome}` : ""}`}
+      />
       <FormPerfil
         nome={perfil.nome}
         nomeTime={perfil.nome_time}
@@ -63,13 +72,6 @@ async function Conteudo() {
         camisa={perfil.camisa}
         escudo={meu?.escudo}
         clubes={(clubes ?? []).map((c) => c.nome)}
-      />
-      <PatrociniosPorLiga
-        supabase={supabase}
-        usuarioId={perfil.id}
-        camisaPadrao={perfil.camisa}
-        escudoDoPerfil={meu?.escudo ?? null}
-        nomeTime={perfil.nome_time}
       />
       <Link href="/senha" className="botao-sec block w-full text-center">
         🔑 Trocar senha
