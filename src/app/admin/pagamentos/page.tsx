@@ -52,7 +52,7 @@ async function Conteudo() {
       .returns<Linha[]>(),
   ]);
   if (error) {
-    return <p className="cartao text-sm text-red-400">Falta rodar as migrações de pagamentos (0036 e 0041) no Supabase.</p>;
+    return <p className="cartao text-sm text-red-400">Falta rodar as migrações de pagamentos (0036 e 0042) no Supabase.</p>;
   }
   const valor = (v: number | undefined) => Number(v ?? 0).toFixed(2).replace(".", ",");
   const quando = (d: string) =>

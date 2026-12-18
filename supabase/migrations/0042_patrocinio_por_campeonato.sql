@@ -52,13 +52,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function patrocinadores_da_liga(int) to authenticated;
 
--- Admin confirma: PRO por 1 mês; patrocínio pela temporada do campeonato (ou pelos dias, nos pedidos antigos).
-create or replace function confirmar_pagamento(p_pagamento uuid) returns void
+-- Libera o que foi pago: PRO por 1 mês; patrocínio pela temporada do campeonato (ou pelos dias, nos pedidos antigos).
+-- Usada pela confirmação do admin e pela confirmação automática (Mercado Pago), quando existir.
+create or replace function liberar_pagamento(p_pagamento uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare
   v pagamentos%rowtype;
 begin
-  if not eh_admin() then raise exception 'Só o admin confirma pagamentos.'; end if;
   update pagamentos set status = 'confirmado', resolvido_em = now()
    where id = p_pagamento and status in ('aguardando', 'informado')
   returning * into v;
@@ -80,6 +80,16 @@ begin
                         + make_interval(days => coalesce(v.dias, 365))
      where id = v.patrocinador_id;
   end if;
+end;
+$$;
+revoke all on function liberar_pagamento(uuid) from public, anon, authenticated;
+
+-- Admin confirma na mão (PIX direto na chave).
+create or replace function confirmar_pagamento(p_pagamento uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not eh_admin() then raise exception 'Só o admin confirma pagamentos.'; end if;
+  perform liberar_pagamento(p_pagamento);
 end;
 $$;
 grant execute on function confirmar_pagamento(uuid) to authenticated;
