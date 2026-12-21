@@ -20,7 +20,7 @@ export type Configuracao = {
 export const NOME_STATUS: Record<Rodada["status"], string> = {
   planejada: "Planejada",
   aberta: "Mercado aberto",
-  fechada: "Bola rolando",
+  fechada: "Mercado fechado · bola rolando",
   pontuada: "Rodada encerrada",
 };
 

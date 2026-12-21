@@ -26,7 +26,7 @@ async function Painel() {
   const liga = ligas[0];
 
   // tudo em paralelo: uma ida ao banco em vez de quatro em fila
-  const [{ data: minha }, jogos, { data: ranking }, { data: meuEscudo }, { data: inscricao }] = await Promise.all([
+  const [{ data: minha }, jogos, { data: ranking }, { data: meuEscudo }, { data: inscricao }, { data: proxima }] = await Promise.all([
     rodada
       ? supabase
           .from("escalacoes")
@@ -58,6 +58,18 @@ async function Painel() {
             escudo: TipoEscudo | null;
             patrocinadores: { nome: string; logo_url: string; link: string } | null;
           }>()
+      : Promise.resolve({ data: null }),
+    // com o mercado fechado, avisa quando fecha o da próxima rodada
+    rodada && rodada.status !== "aberta"
+      ? supabase
+          .from("rodadas")
+          .select("numero, fecha_em")
+          .eq("campeonato_id", camp)
+          .gt("numero", rodada.numero)
+          .not("fecha_em", "is", null)
+          .order("numero")
+          .limit(1)
+          .maybeSingle<{ numero: number; fecha_em: string }>()
       : Promise.resolve({ data: null }),
   ]);
 
@@ -130,6 +142,11 @@ async function Painel() {
                     {" "}· faltam <Contagem ate={rodada.fecha_em} />
                   </>
                 )}
+              </p>
+            )}
+            {rodada.status !== "aberta" && proxima && (
+              <p className="text-sm opacity-80">
+                O mercado da rodada {proxima.numero} abre quando esta rodada terminar e fecha {dataHora(proxima.fecha_em)}.
               </p>
             )}
             <div className="mt-3 text-sm">
