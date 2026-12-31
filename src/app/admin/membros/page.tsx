@@ -45,7 +45,7 @@ async function Conteudo() {
       </h2>
       <p className="mb-3 text-xs opacity-70">
         Para liberar pagamentos e convidar, abra a liga em Admin → Ligas. Admins veem e administram todas as ligas.
-        PRO libera o mínimo para valorizar, a valorização ao vivo e as parciais com amigos. É mensal, inclusive para
+        PRO libera o mínimo para valorizar, a média dos técnicos, a valorização ao vivo e as parciais com amigos. É mensal, inclusive para
         admin: cada liberação vale 1 mês e, se não renovar, volta a sem PRO sozinho.
       </p>
       <ul className="divide-y divide-borda">

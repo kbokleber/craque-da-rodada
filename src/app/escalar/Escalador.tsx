@@ -127,14 +127,16 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
-/** " · 18 jogos"; no técnico, só os jogos que ele comandou e a média deles (nada se a estreia não foi confirmada). */
+/** " · 18 jogos"; no técnico, só os jogos que ele comandou e a média deles, que é recurso PRO (nada se a estreia não foi confirmada). */
 function textoJogos(j: Jogador) {
   const n = j.posicao === "TEC" ? j.tecnico?.jogos : (j.jogos ?? 0);
   if (n === undefined) return "";
   const media =
     j.tecnico && j.tecnico.media !== null
       ? ` · média ${pontos(j.tecnico.media)} em ${j.tecnico.rodadas} ${j.tecnico.rodadas === 1 ? "rodada" : "rodadas"}`
-      : "";
+      : j.tecnico?.mediaBloqueada
+        ? " · média 🔒 PRO"
+        : "";
   return ` · ${n} ${n === 1 ? "jogo" : "jogos"}${media}`;
 }
 

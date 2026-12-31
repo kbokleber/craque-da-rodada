@@ -6,6 +6,7 @@ import { NOME_STATUS, partidasDaRodada } from "@/lib/dados";
 import { ListaJogos } from "@/components/ListaJogos";
 import { Contagem } from "@/components/Contagem";
 import { dataHora, escudoPadrao, moeda, pontos, type Camisa as TipoCamisa, type Escudo as TipoEscudo } from "@/lib/futebol";
+import { BotaoPro } from "@/components/BotaoPro";
 import { Carregando } from "@/components/Carregando";
 import { Camisa } from "@/components/Camisa";
 import { Escudo } from "@/components/Escudo";
@@ -116,6 +117,8 @@ async function Painel() {
           )}
         </div>
       </header>
+
+      <BotaoPro pro={!!perfil.pro} className="w-full py-2.5" />
 
       {perfil.is_admin && <AvisoPagamentos supabase={supabase} />}
       <ConvitesLiga supabase={supabase} />

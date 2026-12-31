@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { FaixaPatrocinadores } from "@/components/FaixaPatrocinadores";
 import { exigirMembro } from "@/lib/sessao";
 import { CAMISA_PADRAO, dataHora, type Clube, type Jogador, type Rodada } from "@/lib/futebol";
+import { BotaoPro } from "@/components/BotaoPro";
 import { Carregando } from "@/components/Carregando";
 import { Contagem } from "@/components/Contagem";
 import { Escalador, type Confronto } from "./Escalador";
@@ -67,10 +68,17 @@ async function Conteudo() {
     // técnicos: jogos e média só do período em que comandaram o time
     supabase.rpc("numeros_tecnicos", { p_campeonato: camp }),
   ]);
+  // a média é recurso PRO: para os outros ela nem sai do servidor, só o aviso de que existe
+  const pro = !!perfil.pro;
   const tecnicoPor = new Map(
     ((numeros ?? []) as { jogador_id: number; jogos: number; rodadas: number; media: number | null }[]).map((n) => [
       n.jogador_id,
-      { jogos: n.jogos, rodadas: n.rodadas, media: n.media === null ? null : Number(n.media) },
+      {
+        jogos: n.jogos,
+        rodadas: n.rodadas,
+        media: n.media === null || !pro ? null : Number(n.media),
+        mediaBloqueada: n.media !== null && !pro,
+      },
     ]),
   );
   const variacaoPor = new Map((variacoes ?? []).map((v) => [v.jogador_id as number, Number(v.variacao)]));
@@ -106,7 +114,10 @@ async function Conteudo() {
 
   return (
     <div>
-      <h1 className="titulo mb-1">Escalar · Rodada {rodada.numero}</h1>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h1 className="titulo mb-0!">Escalar · Rodada {rodada.numero}</h1>
+        <BotaoPro pro={pro} />
+      </div>
       {campeonato && <p className="text-sm font-semibold text-destaque">{campeonato.nome}</p>}
       <p className="mb-4 text-sm opacity-70">
         Mercado fecha {dataHora(rodada.fecha_em)}
@@ -128,7 +139,7 @@ async function Conteudo() {
           patrimonio={Number(perfil.patrimonio)}
           nomeTime={perfil.nome_time}
           camisa={perfil.camisa ?? CAMISA_PADRAO}
-          pro={!!perfil.pro}
+          pro={pro}
           saidas={(fora ?? []).map((j) => j.nome as string)}
           inicial={
             anterior
