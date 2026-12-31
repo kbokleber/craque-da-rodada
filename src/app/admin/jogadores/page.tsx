@@ -3,11 +3,13 @@ import { exigirAdmin } from "@/lib/sessao";
 import { NOME_POSICAO, type Clube, type Jogador } from "@/lib/futebol";
 import { Carregando } from "@/components/Carregando";
 import { BotaoAcao } from "@/components/BotaoAcao";
+import { FormAcao } from "@/components/FormAcao";
 import {
   atualizarProvaveisAdmin,
   definirPrecosIniciaisAdmin,
   importarElencosApi,
   atualizarFotosAdmin,
+  salvarTecnico,
 } from "../actions";
 
 export default function AdminJogadores({ searchParams }: PageProps<"/admin/jogadores">) {
@@ -33,12 +35,13 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
   const { data: jogadores } = clubeSel
     ? await supabase
         .from("jogadores")
-        .select("id, nome, posicao, preco, clube_id, ativo, jogos, forcar_mercado")
+        .select("*")
         .eq("clube_id", clubeSel)
         .order("posicao")
         .order("nome")
-        .returns<Jogador[]>()
-    : { data: [] as Jogador[] };
+        .returns<(Jogador & { tecnico_desde?: string | null })[]>()
+    : { data: [] as (Jogador & { tecnico_desde?: string | null })[] };
+  const tecnico = (jogadores ?? []).find((j) => j.posicao === "TEC" && j.ativo);
 
   return (
     <div className="space-y-6">
@@ -126,6 +129,23 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/admin/joga
           <p className="mb-2 text-xs opacity-70">
             Só para conferir: posição, jogos e preço vêm das APIs. Apagados estão fora do mercado.
           </p>
+          {tecnico && (
+            <FormAcao key={tecnico.id} acao={salvarTecnico} botao="Salvar técnico" className="mb-4 space-y-2">
+              <input type="hidden" name="id" value={tecnico.id} />
+              <label className="block text-xs">
+                Técnico
+                <input name="nome" defaultValue={tecnico.nome} required className="campo mt-1" />
+              </label>
+              <label className="block text-xs">
+                Primeiro jogo dele no campeonato (ou início da temporada, se já estava no clube)
+                <input type="date" name="desde" defaultValue={tecnico.tecnico_desde ?? ""} className="campo mt-1" />
+              </label>
+              <p className="text-xs opacity-70">
+                Os jogos e a média contam só a partir dessa data. Quando o técnico muda, a data fica em branco e o
+                mercado esconde os dois até você preencher.
+              </p>
+            </FormAcao>
+          )}
           <ul className="divide-y divide-borda">
             {(jogadores ?? []).map((j) => (
               <li key={j.id} className={`flex items-center gap-2 py-2 text-sm ${j.ativo ? "" : "opacity-40"}`}>

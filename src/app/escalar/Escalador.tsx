@@ -127,6 +127,17 @@ const camisaDoClube = (clube?: Clube): TipoCamisa => ({
   cor2: "#ffffff",
 });
 
+/** " · 18 jogos"; no técnico, só os jogos que ele comandou e a média deles (nada se a estreia não foi confirmada). */
+function textoJogos(j: Jogador) {
+  const n = j.posicao === "TEC" ? j.tecnico?.jogos : (j.jogos ?? 0);
+  if (n === undefined) return "";
+  const media =
+    j.tecnico && j.tecnico.media !== null
+      ? ` · média ${pontos(j.tecnico.media)} em ${j.tecnico.rodadas} ${j.tecnico.rodadas === 1 ? "rodada" : "rodadas"}`
+      : "";
+  return ` · ${n} ${n === 1 ? "jogo" : "jogos"}${media}`;
+}
+
 export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, camisa, pro, inicial, saidas = [], somenteLeitura }: Props) {
   const leitura = !!somenteLeitura;
   const porId = useMemo(() => new Map(jogadores.map((j) => [j.id, j])), [jogadores]);
@@ -319,6 +330,8 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
       )
     : [];
   if (ordem !== "padrao") listaMercado.sort((a, b) => (ordem === "menor" ? a.preco - b.preco : b.preco - a.preco));
+  // técnico: ter menos jogos só diz que chegou depois; a relevância dele é o preço
+  else if (mercado?.posicao === "TEC") listaMercado.sort((a, b) => b.preco - a.preco);
   // na troca, o dinheiro de quem sai volta para o saldo
   const limiteMercado = mercado?.reserva ? limiteReserva(mercado.posicao) : Infinity;
   const saldoMercado = saldo + (mercado?.trocar ? (porId.get(mercado.trocar)?.preco ?? 0) : 0);
@@ -947,8 +960,9 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                           <span className="truncate font-medium">{j.nome}</span>
                           {selo(j)}
                         </div>
-                        <div className="truncate text-xs opacity-70">
-                          {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
+                        <div className={`text-xs opacity-70 ${j.posicao === "TEC" ? "" : "truncate"}`}>
+                          {clube?.sigla} · {clube?.nome}
+                          {textoJogos(j)}
                         </div>
                       </div>
                     </button>
