@@ -52,6 +52,8 @@ export type Jogador = {
   foto_url?: string | null;
   /** jogos disputados na temporada */
   jogos?: number;
+  /** técnico: jogos no comando e média nas rodadas pontuadas dele (sem isso, a data de estreia não foi confirmada) */
+  tecnico?: { jogos: number; rodadas: number; media: number | null };
   /** admin liberou no mercado mesmo sem jogos na temporada */
   forcar_mercado?: boolean;
   /** situação para a próxima rodada (ver src/lib/provaveis.ts) */

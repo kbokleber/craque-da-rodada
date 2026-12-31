@@ -21,7 +21,7 @@ async function Conteudo() {
 
   if (!rodada) return <MercadoFechado />;
 
-  const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }, { data: partidas }] = await Promise.all([
+  const [{ data: clubes }, { data: jogadores }, { data: anterior }, { data: variacoes }, { data: partidas }, { data: numeros }] = await Promise.all([
     supabase
       .from("clubes")
       .select("id, nome, sigla, cor, escudo_url")
@@ -64,7 +64,15 @@ async function Conteudo() {
       .eq("rodada", rodada.numero)
       .order("data_hora")
       .returns<Confronto[]>(),
+    // técnicos: jogos e média só do período em que comandaram o time
+    supabase.rpc("numeros_tecnicos", { p_campeonato: camp }),
   ]);
+  const tecnicoPor = new Map(
+    ((numeros ?? []) as { jogador_id: number; jogos: number; rodadas: number; media: number | null }[]).map((n) => [
+      n.jogador_id,
+      { jogos: n.jogos, rodadas: n.rodadas, media: n.media === null ? null : Number(n.media) },
+    ]),
+  );
   const variacaoPor = new Map((variacoes ?? []).map((v) => [v.jogador_id as number, Number(v.variacao)]));
 
   const ej = (anterior?.escalacao_jogadores ?? []) as { jogador_id: number; reserva: boolean; luxo: boolean }[];
@@ -74,9 +82,9 @@ async function Conteudo() {
   // só profissionais no mercado: some quem não jogou na temporada (a base). Ficam sempre: técnicos,
   // quem o admin liberou, quem já está no seu time, e todo o elenco de um clube que ainda não
   // tem jogos registrados (início de temporada, quando ninguém tem jogos ainda).
-  const lista = (jogadores ?? []).map((j) => ({ ...j, preco: Number(j.preco), variacao: variacaoPor.get(j.id) ?? 0 }));
+  const lista = (jogadores ?? []).map((j) => ({ ...j, preco: Number(j.preco), variacao: variacaoPor.get(j.id) ?? 0, tecnico: tecnicoPor.get(j.id) }));
   const maxJogosClube = new Map<number, number>();
-  // sem o técnico: os jogos dele são os do time, não dizem se os atletas já têm jogos registrados
+  // sem o técnico: os jogos dele não dizem se os atletas já têm jogos registrados
   for (const j of lista.filter((x) => x.posicao !== "TEC"))
     maxJogosClube.set(j.clube_id, Math.max(maxJogosClube.get(j.clube_id) ?? 0, j.jogos ?? 0));
   const noMeuTime = new Set(ej.map((x) => x.jogador_id));

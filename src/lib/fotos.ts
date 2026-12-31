@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { lerCampeonato, type Campeonato } from "@/lib/campeonato";
 import { casarFotos, notaClube, palavras, type AtletaFonte, type AtletaNosso } from "@/lib/fotosCasamento";
 import { chamar } from "@/lib/apiFootball";
+import { mesmoTecnico } from "@/lib/tecnicos";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Fotos dos atletas. A ESPN (de onde vêm os elencos) só tem foto de uma parte dos jogadores, então as fotos vêm,
@@ -398,7 +399,12 @@ type TecnicoNosso = {
   foto_verificada_em: string | null;
   clube_id: number;
   clubes: ClubeDb;
+  /** nome errado ou antigo que a fonte ainda devolve (ver migração 0047) */
+  tecnico_ignorar?: string | null;
 };
+
+/** Trocou de técnico: a data e os jogos eram do anterior. O admin informa a estreia do novo em Jogadores. */
+const semData = (t: TecnicoNosso) => ("tecnico_ignorar" in t ? { tecnico_desde: null, tecnico_ignorar: null, jogos: 0 } : {});
 
 /**
  * Dá o nome de verdade aos técnicos (a ESPN não informa técnico). Premier League: Fantasy Premier League (grátis,
@@ -410,7 +416,7 @@ type TecnicoNosso = {
 export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
   const { data, error } = await db
     .from("jogadores")
-    .select("id, nome, foto_url, foto_verificada_em, clube_id, clubes!inner(id, nome, sigla, af_id)")
+    .select("*, clubes!inner(id, nome, sigla, af_id)")
     .eq("campeonato_id", camp.id)
     .eq("ativo", true)
     .eq("posicao", "TEC")
@@ -465,13 +471,19 @@ export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
   let vagos = 0;
   for (const t of tecnicos) {
     const achado = achados.get(t.clube_id);
+    // nome conferido à mão: a fonte ainda traz o antigo (ou ninguém), então fica o nosso
+    if (t.tecnico_ignorar && (achado ? mesmoTecnico(achado.nome, t.tecnico_ignorar) : conferidos.has(t.id))) {
+      const { error: e } = await db.from("jogadores").update({ foto_verificada_em: quando }).eq("id", t.id);
+      if (e) erros.push(`${t.clubes.nome}: ${e.message}`);
+      continue;
+    }
     if (!achado) {
       if (!conferidos.has(t.id)) continue;
       // conferido e o clube está sem técnico: quem saiu não fica no nome (volta o provisório, sem foto)
       const vago = nomeProvisorioTecnico(t.nome) ? null : `Técnico do ${t.clubes.nome}`;
       const { error: e } = await db
         .from("jogadores")
-        .update(vago ? { nome: vago, foto_url: null, foto_verificada_em: quando } : { foto_verificada_em: quando })
+        .update(vago ? { nome: vago, foto_url: null, foto_verificada_em: quando, ...semData(t) } : { foto_verificada_em: quando })
         .eq("id", t.id);
       if (e) erros.push(`${t.clubes.nome}: ${e.message}`);
       else if (vago) {
@@ -480,15 +492,16 @@ export async function nomearTecnicos(db: SupabaseClient, camp: Campeonato) {
       }
       continue;
     }
-    const mudou = achado.nome !== t.nome;
+    const mudou = !mesmoTecnico(achado.nome, t.nome);
+    const nome = mudou ? achado.nome : t.nome;
     // mesmo técnico: fica com a foto já gravada (pode ser a cópia no nosso Storage)
     const foto = mudou ? achado.foto : (t.foto_url ?? achado.foto);
-    const { error: e } = await db.from("jogadores").update({ nome: achado.nome, foto_url: foto, foto_verificada_em: quando }).eq("id", t.id);
+    const { error: e } = await db.from("jogadores").update({ nome, foto_url: foto, foto_verificada_em: quando, ...(mudou ? semData(t) : {}) }).eq("id", t.id);
     if (e) {
       erros.push(`${t.clubes.nome}: ${e.message}`);
     } else {
       if (mudou) nomeados++;
-      t.nome = achado.nome;
+      t.nome = nome;
     }
   }
   return {

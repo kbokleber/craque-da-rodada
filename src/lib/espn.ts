@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Posicao } from "@/lib/futebol";
 import { lerCampeonato, temporadaEfetiva, type Campeonato } from "@/lib/campeonato";
+import { jogosDesde } from "@/lib/tecnicos";
 
 // ESPN (site.api.espn.com): gratuita, sem chave e sem limite diário conhecido.
 // Não é uma API oficial, então tudo aqui é defensivo: se algo mudar, cai na API-Football.
@@ -665,14 +666,14 @@ export async function importarElencosEspn(campeonatoId: number) {
   // laterais: quem jogou de lateral no último jogo encerrado de cada time
   const laterais = new Set<number>();
   const ultimo = new Map<string, Evento>();
-  // jogos encerrados de cada time na temporada: é a contagem que o mercado mostra para o técnico
-  const jogosDoTime = new Map<number, number>();
+  // datas dos jogos encerrados de cada time: o técnico conta só os que ele comandou
+  const jogosDoTime = new Map<number, string[]>();
   for (const e of eventos) {
     const status = e.competitions[0]?.status.type;
     if (!status?.completed) continue;
     for (const c of e.competitions[0].competitors) {
       if (!FORA_DA_RODADA.includes(status.name)) {
-        jogosDoTime.set(Number(c.team.id), (jogosDoTime.get(Number(c.team.id)) ?? 0) + 1);
+        jogosDoTime.set(Number(c.team.id), [...(jogosDoTime.get(Number(c.team.id)) ?? []), e.date]);
       }
       const atual = ultimo.get(c.team.id);
       if (!atual || new Date(e.date) > new Date(atual.date)) ultimo.set(c.team.id, e);
@@ -772,13 +773,19 @@ export async function importarElencosEspn(campeonatoId: number) {
           { onConflict: "nome,clube_id" },
         );
     }
-    // o elenco da ESPN não traz o técnico: ele fica com os jogos do time na temporada
-    const { error: erroTecnico } = await db
+    // o elenco da ESPN não traz o técnico: conta os jogos do time desde que ele assumiu (sem a data, não conta)
+    const { data: comData, error: erroTecnico } = await db
       .from("jogadores")
-      .update({ jogos: jogosDoTime.get(espnTime) ?? 0 })
+      .select("id, tecnico_desde")
       .eq("clube_id", clubeId)
-      .eq("posicao", "TEC");
-    if (erroTecnico) throw new ErroEspn(erroTecnico.message);
+      .eq("posicao", "TEC")
+      .not("tecnico_desde", "is", null);
+    if (erroTecnico) console.warn("[elencos] jogos do técnico:", erroTecnico.message);
+    for (const t of comData ?? []) {
+      const jogos = jogosDesde(jogosDoTime.get(espnTime) ?? [], t.tecnico_desde as string);
+      const { error } = await db.from("jogadores").update({ jogos }).eq("id", t.id);
+      if (error) console.warn("[elencos] jogos do técnico:", error.message);
+    }
     quantosClubes++;
     jogadores += atletas.length;
   }

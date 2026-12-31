@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { exigirAdmin } from "@/lib/sessao";
+import { jogosDesde, mesmoTecnico } from "@/lib/tecnicos";
 
 export type Resultado = { ok: boolean; mensagem: string } | null;
 
@@ -222,6 +223,51 @@ export async function importarElencosApi(): Promise<Resultado> {
   } catch (e) {
     return erro(`${(e as Error).message} O que já foi importado ficou salvo; rode de novo para continuar.`);
   }
+}
+
+/** Técnico conferido à mão: nome e estreia dele no campeonato. Os jogos são contados a partir dessa data. */
+export async function salvarTecnico(_: Resultado, form: FormData): Promise<Resultado> {
+  const { supabase, camp, campeonato } = await exigirAdmin();
+  const id = num(form.get("id"));
+  const nome = String(form.get("nome") ?? "").trim();
+  const desde = String(form.get("desde") ?? "");
+  if (!nome) return erro("Informe o nome do técnico.");
+  if (desde && !/^\d{4}-\d{2}-\d{2}$/.test(desde)) return erro("Data inválida.");
+
+  const { data: t } = await supabase
+    .from("jogadores")
+    .select("nome, clube_id, tecnico_desde, jogos")
+    .eq("id", id)
+    .eq("campeonato_id", camp)
+    .eq("posicao", "TEC")
+    .single();
+  if (!t) return erro("Técnico não encontrado.");
+
+  let jogos = desde && desde === t.tecnico_desde ? (t.jogos as number) : 0;
+  if (desde && desde !== t.tecnico_desde) {
+    const { data: partidas, error } = await supabase
+      .from("partidas")
+      .select("data_hora")
+      .eq("campeonato_id", camp)
+      .eq("status", "FINISHED")
+      .or(`mandante_id.eq.${t.clube_id},visitante_id.eq.${t.clube_id}`);
+    if (error) return erro(error.message);
+    jogos = jogosDesde((partidas ?? []).flatMap((p) => (p.data_hora ? [p.data_hora as string] : [])), desde);
+  }
+  const outro = !mesmoTecnico(nome, t.nome);
+  const { error } = await supabase
+    .from("jogadores")
+    .update({ nome, tecnico_desde: desde || null, jogos, ...(outro ? { tecnico_ignorar: t.nome, foto_url: null } : {}) })
+    .eq("id", id);
+  if (error) return erro(error.message);
+  revalidatePath("/admin/jogadores");
+  revalidatePath("/escalar");
+  return ok(
+    !desde
+      ? "Técnico salvo. Sem a data, o mercado não mostra jogos nem média."
+      : `Técnico salvo com ${jogos} jogo(s).` +
+          (campeonato?.modo_teste ? " No modo de teste, importe os elencos para contar a temporada inteira." : ""),
+  );
 }
 
 export async function atualizarFotosAdmin(): Promise<Resultado> {
