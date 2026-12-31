@@ -949,6 +949,7 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
                         </div>
                         <div className="truncate text-xs opacity-70">
                           {clube?.sigla} · {clube?.nome} · {j.jogos ?? 0} {j.jogos === 1 ? "jogo" : "jogos"}
+                          {j.posicao === "TEC" && " do time"}
                         </div>
                       </div>
                     </button>

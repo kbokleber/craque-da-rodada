@@ -665,9 +665,15 @@ export async function importarElencosEspn(campeonatoId: number) {
   // laterais: quem jogou de lateral no último jogo encerrado de cada time
   const laterais = new Set<number>();
   const ultimo = new Map<string, Evento>();
+  // jogos encerrados de cada time na temporada: é a contagem que o mercado mostra para o técnico
+  const jogosDoTime = new Map<number, number>();
   for (const e of eventos) {
-    if (!e.competitions[0]?.status.type.completed) continue;
+    const status = e.competitions[0]?.status.type;
+    if (!status?.completed) continue;
     for (const c of e.competitions[0].competitors) {
+      if (!FORA_DA_RODADA.includes(status.name)) {
+        jogosDoTime.set(Number(c.team.id), (jogosDoTime.get(Number(c.team.id)) ?? 0) + 1);
+      }
       const atual = ultimo.get(c.team.id);
       if (!atual || new Date(e.date) > new Date(atual.date)) ultimo.set(c.team.id, e);
     }
@@ -766,6 +772,13 @@ export async function importarElencosEspn(campeonatoId: number) {
           { onConflict: "nome,clube_id" },
         );
     }
+    // o elenco da ESPN não traz o técnico: ele fica com os jogos do time na temporada
+    const { error: erroTecnico } = await db
+      .from("jogadores")
+      .update({ jogos: jogosDoTime.get(espnTime) ?? 0 })
+      .eq("clube_id", clubeId)
+      .eq("posicao", "TEC");
+    if (erroTecnico) throw new ErroEspn(erroTecnico.message);
     quantosClubes++;
     jogadores += atletas.length;
   }

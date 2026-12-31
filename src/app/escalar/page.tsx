@@ -76,7 +76,9 @@ async function Conteudo() {
   // tem jogos registrados (início de temporada, quando ninguém tem jogos ainda).
   const lista = (jogadores ?? []).map((j) => ({ ...j, preco: Number(j.preco), variacao: variacaoPor.get(j.id) ?? 0 }));
   const maxJogosClube = new Map<number, number>();
-  for (const j of lista) maxJogosClube.set(j.clube_id, Math.max(maxJogosClube.get(j.clube_id) ?? 0, j.jogos ?? 0));
+  // sem o técnico: os jogos dele são os do time, não dizem se os atletas já têm jogos registrados
+  for (const j of lista.filter((x) => x.posicao !== "TEC"))
+    maxJogosClube.set(j.clube_id, Math.max(maxJogosClube.get(j.clube_id) ?? 0, j.jogos ?? 0));
   const noMeuTime = new Set(ej.map((x) => x.jogador_id));
   const mercado = lista.filter(
     (j) =>
