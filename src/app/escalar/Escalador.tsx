@@ -350,14 +350,18 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
   const escudo = (clubeId: number | null, doAtleta: number) => {
     const c = clubeId !== null ? clubePorId.get(clubeId) : undefined;
     const destaque = clubeId === doAtleta ? "ring-2 ring-destaque" : "";
+    // nome do time logo abaixo do escudo
     return (
-      <div className={`flex h-20 w-20 items-center justify-center rounded-full bg-white/5 p-0.5 ${destaque}`} title={c?.nome}>
-        {c?.escudo_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={c.escudo_url} alt={c.nome} className="h-full w-full object-contain" />
-        ) : (
-          <span className="text-lg font-bold">{c?.sigla ?? "?"}</span>
-        )}
+      <div className="flex w-24 flex-col items-center gap-2">
+        <div className={`flex h-20 w-20 items-center justify-center rounded-full bg-white/5 p-0.5 ${destaque}`} title={c?.nome}>
+          {c?.escudo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={c.escudo_url} alt="" className="h-full w-full object-contain" />
+          ) : (
+            <span className="text-lg font-bold">{c?.sigla ?? "?"}</span>
+          )}
+        </div>
+        <span className="line-clamp-2 text-center text-xs font-semibold leading-tight">{c?.nome ?? "A definir"}</span>
       </div>
     );
   };
@@ -829,9 +833,9 @@ export function Escalador({ clubes, jogadores, partidas, patrimonio, nomeTime, c
             <div className="truncate px-6 text-sm font-semibold opacity-80">{atletaConfronto.nome}</div>
             {jogoConfronto ? (
               <>
-                <div className="mt-4 flex items-center justify-center gap-4">
+                <div className="mt-4 flex items-start justify-center gap-4">
                   {escudo(jogoConfronto.mandante_id, atletaConfronto.clube_id)}
-                  <span className="text-2xl font-bold opacity-60">×</span>
+                  <span className="mt-6 text-2xl font-bold opacity-60">×</span>
                   {escudo(jogoConfronto.visitante_id, atletaConfronto.clube_id)}
                 </div>
                 <div className="mt-4 text-sm font-semibold capitalize">
