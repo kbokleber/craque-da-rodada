@@ -53,7 +53,13 @@ export type Jogador = {
   /** jogos disputados na temporada */
   jogos?: number;
   /** técnico: jogos no comando e média nas rodadas pontuadas dele (sem isso, a data de estreia não foi confirmada) */
-  tecnico?: { jogos: number; rodadas: number; media: number | null };
+  tecnico?: {
+    jogos: number;
+    rodadas: number;
+    media: number | null;
+    /** existe média, mas a pessoa não é PRO: a tela mostra só o cadeado */
+    mediaBloqueada?: boolean;
+  };
   /** admin liberou no mercado mesmo sem jogos na temporada */
   forcar_mercado?: boolean;
   /** situação para a próxima rodada (ver src/lib/provaveis.ts) */

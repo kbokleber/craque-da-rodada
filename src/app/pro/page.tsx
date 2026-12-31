@@ -81,6 +81,7 @@ async function Conteudo() {
       <div className="cartao text-sm">
         <ul className="list-disc space-y-1 pl-5">
           <li>Mínimo de pontos para cada atleta valorizar</li>
+          <li>Média de pontos de cada técnico no mercado</li>
           <li>Valorização do time ao vivo durante a rodada</li>
           <li>Parciais ao vivo com até 20 amigos</li>
           <li>Participar de quantas ligas quiser</li>

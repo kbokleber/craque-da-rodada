@@ -34,6 +34,7 @@ async function Conteudo() {
           <p className="opacity-80">Com o PRO você ganha:</p>
           <ul className="list-disc space-y-1 pl-5 opacity-80">
             <li>O mínimo de pontos que cada atleta precisa fazer para valorizar, direto no mercado.</li>
+            <li>A média de pontos de cada técnico no mercado.</li>
             <li>A valorização do seu time em tempo real durante a rodada.</li>
             <li>As parciais ao vivo lado a lado com até 20 amigos.</li>
           </ul>

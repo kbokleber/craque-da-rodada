@@ -13,6 +13,7 @@ import {
   type MembroTime,
   type Posicao,
 } from "@/lib/futebol";
+import { BotaoPro } from "@/components/BotaoPro";
 import { Carregando } from "@/components/Carregando";
 import { SeletorAbas } from "@/components/SeletorAbas";
 import { AtualizarSozinho } from "@/components/AtualizarSozinho";
@@ -158,10 +159,14 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/pontuacao"
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="titulo">Pontuação</h1>
-        <Link href="/parciais" className="botao-sec shrink-0 px-3 py-1.5 text-sm">
-          👥 Parciais com amigos{pro ? "" : " 🔒"}
-        </Link>
+        <h1 className="titulo mb-0!">Pontuação</h1>
+        {pro ? (
+          <Link href="/parciais" className="botao-sec shrink-0 px-3 py-1.5 text-sm">
+            👥 Parciais com amigos
+          </Link>
+        ) : (
+          <BotaoPro pro={pro} />
+        )}
       </div>
 
       <SeletorAbas

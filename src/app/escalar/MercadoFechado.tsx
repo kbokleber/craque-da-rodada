@@ -4,6 +4,7 @@ import Link from "next/link";
 import { exigirMembro } from "@/lib/sessao";
 import { CAMISA_PADRAO, quemPontua, type Clube, type Jogador } from "@/lib/futebol";
 import { parcialDoTime, type MembroEscalado } from "@/lib/parciais";
+import { BotaoPro } from "@/components/BotaoPro";
 import { AtualizarSozinho } from "@/components/AtualizarSozinho";
 import { Escalador } from "./Escalador";
 
@@ -41,6 +42,7 @@ export async function MercadoFechado() {
     return (
       <div className="mt-6 space-y-4">
         {aviso(proxima)}
+        <BotaoPro pro={!!perfil.pro} className="w-full py-2.5" />
         {faixa}
       </div>
     );
@@ -69,7 +71,10 @@ export async function MercadoFechado() {
 
   const titulo = (
     <>
-      <h1 className="titulo mb-1">Meu time · Rodada {rodada.numero}</h1>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h1 className="titulo mb-0!">Meu time · Rodada {rodada.numero}</h1>
+        <BotaoPro pro={!!perfil.pro} />
+      </div>
       {campeonato && <p className="text-sm font-semibold text-destaque">{campeonato.nome}</p>}
     </>
   );
