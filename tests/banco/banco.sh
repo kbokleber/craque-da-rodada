@@ -3,8 +3,10 @@
 # Uso: bash tests/banco/banco.sh testar | subir | parar     (precisa do Postgres 15+ instalado)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-PASTA=/tmp/craque-banco
+# os testes usam porta e pasta próprias, para não derrubar o banco do site de teste (54329)
+[ "${1:-}" = testar ] && export PORTA_BANCO_TESTE="${PORTA_BANCO_TESTE:-54328}"
 export PGHOST=127.0.0.1 PGPORT="${PORTA_BANCO_TESTE:-54329}" PGUSER=postgres
+PASTA="/tmp/craque-banco-$PGPORT"
 BIN=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)
 BIN=${BIN:-$(dirname "$(command -v initdb)")}
 # o Postgres não roda como root
