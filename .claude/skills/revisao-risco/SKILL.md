@@ -31,4 +31,4 @@ Leia só o diff e o que ele chama. Não abra subagentes. Relate apenas problema 
 
 ## Fechar
 
-Bug corrigido em regra pura de `src/lib` ganha um teste em `tests/`.
+Regra corrigida ganha um teste: veja `testar-regra`.
