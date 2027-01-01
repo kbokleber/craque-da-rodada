@@ -45,4 +45,4 @@ A `main` publica sozinha e a migração só é aplicada depois do merge. Por alg
 
 ## Aplicar
 
-Depois do merge, aplique pelo conector do Supabase (`apply_migration`), confira o resultado com um `select` e rode `get_advisors` de segurança. Antes de `update` ou `delete` em massa, conte as linhas com o mesmo `where`.
+Antes do PR, `npm run test:banco` confirma que todas as migrações rodam em ordem. Depois do merge, aplique pelo conector do Supabase (`apply_migration`), confira o resultado com um `select` e rode `get_advisors` de segurança. Antes de `update` ou `delete` em massa, conte as linhas com o mesmo `where`.

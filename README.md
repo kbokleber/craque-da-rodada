@@ -51,6 +51,7 @@ temporada fictícia, jogar uma rodada por clique e, no fim, apagar tudo antes do
    - `CRON_SECRET` (qualquer texto longo e aleatório)
    - `GEMINI_API_KEY` (grátis em aistudio.google.com, sem cartão; usada para os prováveis da rodada)
 5. `npm install` e `npm run dev`.
+   Testes: `npm test` (cálculos) e `npm run test:banco` (regras do banco, num Postgres descartável).
 6. Coloque seu e-mail em `ADMIN_EMAILS` para entrar direto como admin, e pegue os links de convite em
    **Admin → Ligas**.
 
